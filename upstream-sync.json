@@ -1,0 +1,9 @@
+{
+  "upstreamRepo": "https://github.com/cli117/antigravity-hakimi.git",
+  "upstreamBranch": "main",
+  "baseCommit": "450fe4cd6731cdbdbe354aa8745f5b84eacc6bfe",
+  "baseCommitShort": "450fe4c",
+  "baseCommitDate": "2026-12-12 16:16:16 +0800",
+  "baseCommitSubject": "fix(renderer): 适配 Antigravity 2.40+ http://127.0.0.1 协议，恢复渲染层功能挂载",
+  "syncedAt": "2026-12-12T23:55:00+08:00"
+}

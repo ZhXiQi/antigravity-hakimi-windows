@@ -12,10 +12,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const WIN_ROOT = path.resolve(__dirname, '..');
 const WIN_PAYLOAD_DIST = path.join(WIN_ROOT, 'payload', 'dist');
-const PARENT_PAYLOAD_DIST = path.resolve(WIN_ROOT, '..', 'payload', 'dist');
+const DEFAULT_PARENT_ROOT = path.resolve(WIN_ROOT, '..');
+const UPSTREAM_SYNC_PATH = path.join(WIN_ROOT, 'upstream-sync.json');
 
 const SHARED_FILES = [
   'binary-utils.js',
@@ -79,10 +81,47 @@ function adaptRendererForWindows(src) {
   return out;
 }
 
+function readUpstreamSyncMeta() {
+  try {
+    if (fs.existsSync(UPSTREAM_SYNC_PATH)) {
+      return JSON.parse(fs.readFileSync(UPSTREAM_SYNC_PATH, 'utf8'));
+    }
+  } catch {}
+  return null;
+}
+
+function inspectUpstreamGit(upstreamRoot, prevCommit) {
+  const headRes = spawnSync('git', ['-C', upstreamRoot, 'log', '-1', '--format=%H|%h|%ci|%s'], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  if (headRes.error || headRes.status !== 0) return null;
+  const parts = String(headRes.stdout || '').trim().split('|');
+  if (parts.length < 4) return null;
+  const [sha, shortSha, date, ...subjectParts] = parts;
+  const info = { sha, shortSha, date, subject: subjectParts.join('|'), newCommits: [] };
+
+  if (prevCommit && prevCommit !== sha) {
+    const logRes = spawnSync('git', ['-C', upstreamRoot, 'log', '--oneline', `${prevCommit}..${sha}`], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    if (!logRes.error && logRes.status === 0) {
+      info.newCommits = String(logRes.stdout || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    }
+  }
+  return info;
+}
+
 function syncShared(options = {}) {
   const allowStandalone = Boolean(options.allowStandalone);
   const checkOnly = Boolean(options.checkOnly);
-  const parentExists = fs.existsSync(PARENT_PAYLOAD_DIST);
+  const upstreamRoot = options.upstreamDir ? path.resolve(String(options.upstreamDir)) : DEFAULT_PARENT_ROOT;
+  const upstreamPayloadDist = path.join(upstreamRoot, 'payload', 'dist');
+  const parentExists = fs.existsSync(upstreamPayloadDist);
 
   if (!parentExists) {
     const missing = SHARED_FILES.filter(
@@ -92,7 +131,7 @@ function syncShared(options = {}) {
       throw new Error(`Standalone mode missing required shared files: ${missing.join(', ')}`);
     }
     if (!allowStandalone) {
-      throw new Error(`Parent payload/dist not found at ${PARENT_PAYLOAD_DIST}`);
+      throw new Error(`Upstream payload/dist not found at ${upstreamPayloadDist} (pass --upstream <dir>)`);
     }
     return { ok: true, mode: 'standalone', synced: 0, checked: SHARED_FILES.length };
   }
@@ -101,7 +140,7 @@ function syncShared(options = {}) {
   const drifted = [];
 
   for (const rel of SHARED_FILES) {
-    const srcPath = path.join(PARENT_PAYLOAD_DIST, rel);
+    const srcPath = path.join(upstreamPayloadDist, rel);
     const destPath = path.join(WIN_PAYLOAD_DIST, rel);
     if (!fs.existsSync(srcPath)) {
       throw new Error(`Missing upstream shared file: ${srcPath}`);
@@ -126,21 +165,53 @@ function syncShared(options = {}) {
   }
 
   if (checkOnly && drifted.length > 0) {
-    throw new Error(`Shared files out of sync with parent repo: ${drifted.join(', ')}`);
+    throw new Error(`Shared files out of sync with upstream repo: ${drifted.join(', ')}`);
   }
 
-  return { ok: true, mode: 'synced', updated, checked: SHARED_FILES.length, drifted };
+  const prevMeta = readUpstreamSyncMeta();
+  const gitInfo = inspectUpstreamGit(upstreamRoot, prevMeta?.baseCommit);
+  if (!checkOnly && gitInfo && options.updateMeta !== false) {
+    const nextMeta = {
+      upstreamRepo: prevMeta?.upstreamRepo || 'https://github.com/cli117/antigravity-hakimi.git',
+      upstreamBranch: prevMeta?.upstreamBranch || 'main',
+      baseCommit: gitInfo.sha,
+      baseCommitShort: gitInfo.shortSha,
+      baseCommitDate: gitInfo.date,
+      baseCommitSubject: gitInfo.subject,
+      syncedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(UPSTREAM_SYNC_PATH, JSON.stringify(nextMeta, null, 2) + '\n', 'utf8');
+  }
+
+  return {
+    ok: true,
+    mode: 'synced',
+    updated,
+    checked: SHARED_FILES.length,
+    drifted,
+    upstreamCommit: gitInfo?.shortSha || null,
+    newCommits: gitInfo?.newCommits || [],
+  };
 }
 
 if (require.main === module) {
-  const args = new Set(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
+  const upIdx = argv.indexOf('--upstream');
+  const upstreamDir = upIdx >= 0 && argv[upIdx + 1] ? argv[upIdx + 1] : null;
   try {
     const res = syncShared({
       allowStandalone: args.has('--allow-standalone'),
       checkOnly: args.has('--check'),
+      upstreamDir,
+      updateMeta: !args.has('--no-update-meta'),
     });
     if (!args.has('--quiet')) {
-      console.log(`[sync-shared] mode=${res.mode} updated=${res.updated || 0} total=${res.checked}`);
+      console.log(`[sync-shared] mode=${res.mode} updated=${res.updated || 0} total=${res.checked}${res.upstreamCommit ? ` upstream=${res.upstreamCommit}` : ''}`);
+      if (res.newCommits && res.newCommits.length > 0) {
+        console.log(`[sync-shared] ${res.newCommits.length} new upstream commit(s) since previous sync:`);
+        for (const line of res.newCommits) console.log(`  - ${line}`);
+      }
     }
   } catch (err) {
     console.error(`[sync-shared] ERROR: ${err.message}`);
@@ -150,6 +221,8 @@ if (require.main === module) {
 
 module.exports = {
   SHARED_FILES,
+  UPSTREAM_SYNC_PATH,
+  readUpstreamSyncMeta,
   adaptRendererForWindows,
   syncShared,
 };
