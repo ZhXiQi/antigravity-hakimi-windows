@@ -1,0 +1,32 @@
+{
+  "name": "antigravity-hakimi-windows",
+  "version": "1.0.0",
+  "description": "Windows (x64 / ARM64) standalone 哈基米 patcher for Google Antigravity with PE64 region unlock, Electron Fuse/ASAR integrity handling, Windows Credential Manager multi-account cold switching, context & token viewer, and Simplified Chinese localization",
+  "engines": {
+    "node": ">=22.4.0"
+  },
+  "scripts": {
+    "sync:shared": "node scripts/sync-shared.js",
+    "pretest": "node scripts/sync-shared.js --allow-standalone",
+    "test": "node --test test/*.test.js",
+    "build:hakimi": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./build-hakimi.ps1",
+    "set-icon": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./set-hakimi-icon.ps1",
+    "unlock:region": "node scripts/region-unlock.js --apply",
+    "unlock:cli": "node scripts/cli-unlock.js --apply",
+    "unlock:vscode": "node scripts/vscode-unlock.js --apply",
+    "win-cli": "node scripts/hakimi-win-cli.js",
+    "doctor": "node scripts/doctor.js"
+  },
+  "keywords": [
+    "antigravity",
+    "hakimi",
+    "windows",
+    "pe64",
+    "x64",
+    "arm64",
+    "context-viewer",
+    "token-tracker",
+    "region-unlock"
+  ],
+  "license": "MIT"
+}
