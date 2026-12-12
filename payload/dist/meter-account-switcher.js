@@ -172,6 +172,7 @@ function getAccountsStatus(options = {}) {
     return {
       ok: false,
       supported: false,
+      hasActiveToken: false,
       profiles: [],
       error: 'Windows 凭据管理器账号切换仅支持 Windows 平台',
     };
@@ -180,12 +181,12 @@ function getAccountsStatus(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const adapter = options.adapter || createWindowsCredentialAdapter();
   const registry = loadProfilesRegistry({ stateDir });
-  const activePresent = adapter.hasGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+  const hasActiveToken = adapter.hasGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
 
   let activeEmail = '';
   let activeFingerprint = '';
   let activeTier = '';
-  if (activePresent && options.readActiveSecret !== false) {
+  if (hasActiveToken && options.readActiveSecret !== false) {
     try {
       const secret = adapter.readGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
       if (secret) {
@@ -196,46 +197,63 @@ function getAccountsStatus(options = {}) {
     } catch {}
   }
 
-  const uiEmail = String(options.currentEmail || '').trim().toLowerCase();
+  const uiEmail = String(options.currentEmail || options.email || '').trim().toLowerCase();
   const keychainLiveMismatch = Boolean(activeEmail && uiEmail && activeEmail !== uiEmail);
   const agyCliPids = detectRunningAgyCliProcesses(options);
   const lastColdResult = readLastColdResult(stateDir, options.consumeLastResult === true);
 
+  const effectiveEmail = activeEmail || (!keychainLiveMismatch ? uiEmail : '') || '';
+  let activeProfile = null;
+  if (hasActiveToken) {
+    activeProfile =
+      registry.profiles.find(
+        (p) =>
+          (activeFingerprint && p.tokenFingerprint && p.tokenFingerprint === activeFingerprint) ||
+          (effectiveEmail && p.email && p.email.toLowerCase() === effectiveEmail)
+      ) || null;
+  }
+
+  // Sync latest tier name into matched active profile (only when identity matches)
+  const uiTier = String(options.currentTierName || options.tierName || '').trim();
+  if (!keychainLiveMismatch && uiTier && activeProfile && activeProfile.tierName !== uiTier) {
+    activeProfile.tierName = uiTier;
+    saveProfilesRegistry(registry, { stateDir });
+  }
+
   const profiles = registry.profiles.map((p) => {
-    const hasVaultSecret = adapter.hasGenericPassword(VAULT_KEYCHAIN_SERVICE, p.id);
-    const isCurrent = Boolean(
-      (activeEmail && p.email && p.email.toLowerCase() === activeEmail) ||
-      (activeFingerprint && p.tokenFingerprint && p.tokenFingerprint === activeFingerprint)
-    );
+    let vaultPresent = false;
+    try {
+      vaultPresent = adapter.hasGenericPassword(VAULT_KEYCHAIN_SERVICE, p.id);
+    } catch {
+      vaultPresent = false;
+    }
+    const isActive = Boolean(activeProfile && activeProfile.id === p.id);
     return {
       ...p,
-      hasVaultSecret,
-      isCurrent,
+      isActive,
+      isCurrent: isActive,
+      vaultPresent,
+      hasVaultSecret: vaultPresent,
     };
   });
 
-  // Sync latest tier name into matched active profile (only when identity matches)
-  const uiTier = String(options.currentTierName || '').trim();
-  if (!keychainLiveMismatch && uiTier && activeEmail) {
-    let dirty = false;
-    for (const p of registry.profiles) {
-      if (p.email && p.email.toLowerCase() === activeEmail && p.tierName !== uiTier) {
-        p.tierName = uiTier;
-        dirty = true;
-      }
-    }
-    if (dirty) saveProfilesRegistry(registry, { stateDir });
-  }
+  const resolvedTier = (!keychainLiveMismatch ? uiTier : '') || activeTier || activeProfile?.tierName || '';
 
   return {
     ok: true,
     supported: true,
     scope: 'local',
     backend: 'windows-credential-manager',
-    activePresent,
-    activeEmail: activeEmail || uiEmail || '',
-    activeTier: uiTier || activeTier || '',
+    hasActiveToken,
+    activePresent: hasActiveToken,
+    activeFingerprint: activeFingerprint || activeProfile?.tokenFingerprint || null,
+    activeEmail: effectiveEmail || activeProfile?.email || null,
+    activeTierName: resolvedTier,
+    activeTier: resolvedTier,
+    activeProfileId: activeProfile ? activeProfile.id : null,
+    currentUnsaved: Boolean(hasActiveToken && !activeProfile),
     keychainLiveMismatch,
+    liveSessionEmail: keychainLiveMismatch ? uiEmail : null,
     agyCliRunning: agyCliPids.length > 0,
     agyCliPids,
     lastColdResult,
@@ -248,27 +266,41 @@ function getRemoteAccountsStatus(options = {}) {
   const adapter = options.adapter || createWindowsCredentialAdapter();
   const registry = loadProfilesRegistry({ stateDir });
   const remoteEmail = String(options.currentEmail || '').trim().toLowerCase();
+  const hasActiveToken = Boolean(options.remoteSignedIn);
 
   const profiles = registry.profiles
-    .map((p) => ({
-      ...p,
-      hasVaultSecret: adapter.hasGenericPassword(VAULT_KEYCHAIN_SERVICE, p.id),
-      isCurrent: Boolean(remoteEmail && p.email && p.email.toLowerCase() === remoteEmail),
-    }))
-    .filter((p) => p.hasVaultSecret);
+    .map((p) => {
+      const vaultPresent = adapter.hasGenericPassword(VAULT_KEYCHAIN_SERVICE, p.id);
+      const isActive = Boolean(hasActiveToken && remoteEmail && p.email && p.email.toLowerCase() === remoteEmail);
+      return {
+        ...p,
+        isActive,
+        isCurrent: isActive,
+        vaultPresent,
+        hasVaultSecret: vaultPresent,
+      };
+    })
+    .filter((p) => p.vaultPresent);
+
+  const activeProfile = profiles.find((p) => p.isActive) || null;
+  const activeTierName = String(options.currentTierName || '').trim();
 
   return {
     ok: true,
     supported: isSupportedPlatform(options.platform || process.platform),
     scope: 'ssh',
     readOnlyVault: true,
+    hasActiveToken,
     remoteHostId: options.remoteHostId || '',
     remoteLabel: options.remoteLabel || '',
-    remoteSignedIn: Boolean(options.remoteSignedIn),
+    remoteSignedIn: hasActiveToken,
     remoteStatusKnown: Boolean(options.remoteStatusKnown),
     remoteSwitchInFlight: Boolean(options.remoteSwitchInFlight),
-    activeEmail: remoteEmail,
-    activeTier: String(options.currentTierName || '').trim(),
+    activeEmail: remoteEmail || null,
+    activeTierName,
+    activeTier: activeTierName,
+    activeProfileId: activeProfile ? activeProfile.id : null,
+    currentUnsaved: Boolean(hasActiveToken && !activeProfile),
     lastColdResult: options.lastColdResult || null,
     profiles,
   };
@@ -278,7 +310,8 @@ function prepareRemoteSwitchAccountPayload(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const adapter = options.adapter || createWindowsCredentialAdapter();
   const registry = loadProfilesRegistry({ stateDir });
-  const profile = registry.profiles.find((p) => p.id === options.profileId);
+  const targetId = options.targetId || options.id || options.profileId;
+  const profile = registry.profiles.find((p) => p.id === targetId);
   if (!profile) return { ok: false, error: '未找到目标账号配置' };
   const secret = adapter.readGenericPassword(VAULT_KEYCHAIN_SERVICE, profile.id);
   if (!secret) return { ok: false, error: 'Windows 凭据管理器中未找到该账号快照' };
@@ -299,7 +332,7 @@ function saveCurrentAccount(options = {}) {
   }
 
   const credEmail = extractEmailHintFromSecret(secret);
-  const uiEmail = String(options.currentEmail || '').trim().toLowerCase();
+  const uiEmail = String(options.currentEmail || options.email || '').trim().toLowerCase();
   if (credEmail && uiEmail && credEmail !== uiEmail) {
     return {
       ok: false,
@@ -310,6 +343,7 @@ function saveCurrentAccount(options = {}) {
   }
 
   const email = credEmail || uiEmail || '';
+  const tierName = String(options.currentTierName || options.tierName || '').trim();
   const fingerprint = computeTokenFingerprint(secret);
   const registry = loadProfilesRegistry({ stateDir });
   const now = new Date().toISOString();
@@ -321,7 +355,7 @@ function saveCurrentAccount(options = {}) {
   if (profile) {
     profile.email = email || profile.email;
     profile.label = String(options.label || profile.label || email || '账号').trim();
-    profile.tierName = String(options.currentTierName || profile.tierName || '').trim();
+    profile.tierName = tierName || profile.tierName || '';
     profile.tokenFingerprint = fingerprint;
     profile.updatedAt = now;
   } else {
@@ -329,7 +363,7 @@ function saveCurrentAccount(options = {}) {
       id: `acc-${crypto.randomBytes(6).toString('hex')}`,
       email,
       label: String(options.label || email || `账号 ${registry.profiles.length + 1}`).trim(),
-      tierName: String(options.currentTierName || '').trim(),
+      tierName,
       tokenFingerprint: fingerprint,
       createdAt: now,
       updatedAt: now,
@@ -342,7 +376,19 @@ function saveCurrentAccount(options = {}) {
   const saved = saveProfilesRegistry(registry, { stateDir });
   if (!saved.ok) return { ok: false, supported: true, error: saved.error };
 
-  return { ok: true, supported: true, profile, profiles: registry.profiles };
+  return {
+    ok: true,
+    supported: true,
+    profile,
+    profiles: registry.profiles,
+    status: getAccountsStatus({
+      ...options,
+      stateDir,
+      adapter,
+      currentEmail: profile.email,
+      currentTierName: profile.tierName,
+    }),
+  };
 }
 
 function launchDetachedColdJob(job, options = {}) {
@@ -382,7 +428,8 @@ function startColdSwitchAccount(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const adapter = options.adapter || createWindowsCredentialAdapter();
   const registry = loadProfilesRegistry({ stateDir });
-  const target = registry.profiles.find((p) => p.id === options.profileId);
+  const targetId = options.targetId || options.id || options.profileId;
+  const target = registry.profiles.find((p) => p.id === targetId);
   if (!target) return { ok: false, supported: true, error: '未找到目标账号配置' };
   if (!adapter.hasGenericPassword(VAULT_KEYCHAIN_SERVICE, target.id)) {
     return { ok: false, supported: true, error: '目标账号在 Windows 凭据管理器中已不存在' };
@@ -438,28 +485,30 @@ function startColdPrepareAddAccount(options = {}) {
 function renameAccount(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const registry = loadProfilesRegistry({ stateDir });
-  const profile = registry.profiles.find((p) => p.id === options.profileId);
+  const targetId = options.targetId || options.id || options.profileId;
+  const profile = registry.profiles.find((p) => p.id === targetId);
   if (!profile) return { ok: false, error: '未找到指定账号' };
   const nextLabel = String(options.label || '').trim();
   if (!nextLabel) return { ok: false, error: '备注名不能为空' };
   profile.label = nextLabel.slice(0, 64);
   profile.updatedAt = new Date().toISOString();
   const saved = saveProfilesRegistry(registry, { stateDir });
-  return saved.ok ? { ok: true, profile } : { ok: false, error: saved.error };
+  return saved.ok ? { ok: true, profile, status: getAccountsStatus({ ...options, stateDir }) } : { ok: false, error: saved.error };
 }
 
 function removeAccount(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const adapter = options.adapter || createWindowsCredentialAdapter();
   const registry = loadProfilesRegistry({ stateDir });
-  const idx = registry.profiles.findIndex((p) => p.id === options.profileId);
+  const targetId = options.targetId || options.id || options.profileId;
+  const idx = registry.profiles.findIndex((p) => p.id === targetId);
   if (idx < 0) return { ok: false, error: '未找到指定账号' };
   const [removed] = registry.profiles.splice(idx, 1);
   try {
     adapter.deleteGenericPassword(VAULT_KEYCHAIN_SERVICE, removed.id);
   } catch {}
   const saved = saveProfilesRegistry(registry, { stateDir });
-  return saved.ok ? { ok: true, removed } : { ok: false, error: saved.error };
+  return saved.ok ? { ok: true, removed, status: getAccountsStatus({ ...options, stateDir, adapter }) } : { ok: false, error: saved.error };
 }
 
 function touchProfileLastUsed(profileId, options = {}) {

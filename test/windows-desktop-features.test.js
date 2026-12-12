@@ -82,6 +82,12 @@ test('Windows Credential Manager multi-account switcher saves, blocks mismatch, 
       currentTierName: 'Google AI Ultra 20x',
     });
     assert.equal(savedA.ok, true);
+    assert.equal(savedA.status.hasActiveToken, true);
+    assert.equal(savedA.status.activeEmail, 'alice@example.com');
+    assert.equal(savedA.status.activeTierName, 'Google AI Ultra 20x');
+    assert.equal(savedA.status.currentUnsaved, false);
+    assert.equal(savedA.status.profiles[0].isActive, true);
+    assert.equal(savedA.status.profiles[0].vaultPresent, true);
 
     // Save account B by placing it in active slot temporarily
     adapter.writeGenericPassword('gemini', 'antigravity', secretB);
