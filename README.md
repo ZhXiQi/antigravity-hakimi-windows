@@ -50,7 +50,9 @@
 环境要求：Windows 10 / 11（`x64` / `ARM64`），**Node.js `>= 22.4.0`**，PowerShell 5.1+ 或 PowerShell 7。
 
 ### 1. 一键安装或升级（最简单）
-- 直接在文件资源管理器**双击 [`install-hakimi.bat`](install-hakimi.bat)**；
+- 直接在文件资源管理器**双击 [`install-hakimi.bat`](install-hakimi.bat)**（或先运行 `npm run shortcut:updater` 在桌面生成「更新哈基米」图标，以后直接双击桌面图标即可）：
+  - 启动后若当前目录为 Git 仓库，会自动尝试执行 `git pull --ff-only` 拉取最新脚本代码（断网或有本地修改时自动跳过并沿用本地代码）；
+  - 随后自动调用 `build-hakimi.ps1` 同步本机官方 Antigravity 客户端、重新注入增强模块并启动 `哈基米`。
 - 或在外部 PowerShell 终端运行：
 
 ```powershell
@@ -127,8 +129,10 @@ build-hakimi.ps1 [选项]
 
 ## 目录结构
 
-- `install-hakimi.bat`：双击一键安装入口
+- `install-hakimi.bat`：双击一键安装/更新入口（自动尝试 `git pull --ff-only` 拉取最新代码后调用 `build-hakimi.ps1`）
 - `build-hakimi.ps1` / `set-hakimi-icon.ps1`：Windows 主构建脚本与快速换图标脚本
+- `scripts/create-updater-shortcut.ps1`：在桌面生成带图标的「更新哈基米」快捷方式（`npm run shortcut:updater`）
+- `scripts/uninstall.js`：一键安全卸载脚本（`npm run uninstall`）
 - `payload/dist/`：注入客户端的核心运行时模块（PE64 地区解锁、Electron Fuse/ASAR 打包、Windows 凭据管理器冷切、PowerShell 代码块运行、Explorer 文件右键、图标管理、双源更新器、Context Meter、Remote SSH、简体中文词库与运行时）
 - `scripts/`：CLI 工具集（`pack-hakimi-asar.js`、`region-unlock.js`、`cli-unlock.js`、`vscode-unlock.js`、`hakimi-win-cli.js`、`fetch-official.js`、`build-win-icon.js`、`replace-asar-icon.js`、`doctor.js`、`sync-shared.js`）
 - `test/`：自动化单元测试套件（PE64 解锁与 Fuse 修补、ASAR 打包与安全红线守卫、Windows 凭据冷切、PowerShell 代码运行、文件右键、图标生成、在线拉包与原子回滚）

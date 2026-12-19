@@ -11,6 +11,18 @@ if not exist "%PS_SCRIPT%" (
   exit /b 1
 )
 
+where git.exe >nul 2>&1
+if %ERRORLEVEL%==0 (
+  if exist "%SCRIPT_DIR%.git" (
+    echo [install-hakimi] Checking for repository updates (git pull --ff-only)...
+    git -C "%SCRIPT_DIR%" pull --ff-only
+    if errorlevel 1 (
+      echo [install-hakimi] git pull skipped or failed ^(offline / local changes^); continuing with local code.
+    )
+    echo.
+  )
+)
+
 where pwsh.exe >nul 2>&1
 if %ERRORLEVEL%==0 (
   set "PS_BIN=pwsh.exe"
