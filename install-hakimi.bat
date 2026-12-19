@@ -3,25 +3,25 @@ setlocal EnableExtensions
 chcp 65001 >nul
 
 set "SCRIPT_DIR=%~dp0"
+set "REPO_DIR=%SCRIPT_DIR:~0,-1%"
 set "PS_SCRIPT=%SCRIPT_DIR%build-hakimi.ps1"
 
 if not exist "%PS_SCRIPT%" (
-  echo [ERROR] build-hakimi.ps1 not found in "%SCRIPT_DIR%".
+  echo [ERROR] build-hakimi.ps1 not found in "%REPO_DIR%".
   pause
   exit /b 1
 )
 
 where git.exe >nul 2>&1
-if %ERRORLEVEL%==0 (
-  if exist "%SCRIPT_DIR%.git" (
-    echo [install-hakimi] Checking for repository updates (git pull --ff-only)...
-    git -C "%SCRIPT_DIR%" pull --ff-only
-    if errorlevel 1 (
-      echo [install-hakimi] git pull skipped or failed ^(offline / local changes^); continuing with local code.
-    )
-    echo.
-  )
+if errorlevel 1 goto :skip_git_pull
+if not exist "%SCRIPT_DIR%.git" goto :skip_git_pull
+echo [install-hakimi] Checking for repository updates...
+git -C "%REPO_DIR%" pull --ff-only
+if errorlevel 1 (
+  echo [install-hakimi] git pull skipped or failed; continuing with local code.
 )
+echo.
+:skip_git_pull
 
 where pwsh.exe >nul 2>&1
 if %ERRORLEVEL%==0 (
