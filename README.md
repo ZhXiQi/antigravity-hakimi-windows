@@ -93,7 +93,11 @@ node scripts/hakimi-win-cli.js uninstall-task
 npm run doctor
 npm test
 ```
-- **卸载方式**：关闭 `哈基米`，删除 `%LOCALAPPDATA%\AntigravityHakimi` 目录及桌面/开始菜单的 `哈基米` 快捷方式即可，官方原版与历史对话完全不受影响。
+- **一键卸载**（安全移除独立副本、历史备份与快捷方式，保留官方原版与共享历史对话）：
+  ```powershell
+  npm run uninstall -- --dry-run   # 仅预览将被清理的项
+  npm run uninstall                # 执行卸载
+  ```
 
 ---
 
@@ -113,6 +117,7 @@ build-hakimi.ps1 [选项]
   -NoCli                  跳过本机 agy.exe CLI 地区解锁
   -NoOverwrite            目标目录已存在时报错退出而不覆盖
   -NoShortcut             不创建桌面 / 开始菜单快捷方式
+  -AllowMissingGate       地区解锁特征不匹配时降级放行，继续安装汉化/监控/多账号等桌面增强
   -CliOnly                仅解锁本机 agy.exe CLI
   -CliBin <path>          显式指定 agy.exe 路径
   -ClientLang <zh-CN|en>  初始化桌面端界面语言（默认 zh-CN）

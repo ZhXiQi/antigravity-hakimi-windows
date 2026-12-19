@@ -66,7 +66,10 @@ function runDoctor(options = {}) {
   if (exists && fuses && fuses.found && fuses.values?.EnableEmbeddedAsarIntegrityValidation === true) {
     issues.push('Antigravity.exe 的 EnableEmbeddedAsarIntegrityValidation Fuse 仍处于开启状态');
   }
-  if (exists && lsPath && (!regionUnlock.ok || regionUnlock.status !== 'patched')) {
+  const allowMissingGate =
+    Boolean(options.allowMissingGate) ||
+    buildMeta?.regionUnlockStatus === 'skipped_missing_gate';
+  if (exists && lsPath && !allowMissingGate && (!regionUnlock.ok || regionUnlock.status !== 'patched')) {
     issues.push(`language_server 地区解锁状态异常: ${regionUnlock.status}`);
   }
   if (versionSync.outdated) {
@@ -97,6 +100,7 @@ if (require.main === module) {
   const opts = {
     json: args.includes('--json'),
     allowMissing: args.includes('--allow-missing'),
+    allowMissingGate: args.includes('--allow-missing-gate'),
   };
   const appIdx = args.indexOf('--app');
   if (appIdx >= 0 && args[appIdx + 1]) opts.appDir = args[appIdx + 1];

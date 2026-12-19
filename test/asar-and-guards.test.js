@@ -226,4 +226,80 @@ test('PowerShell entrypoints guard official Antigravity paths and refuse overwri
   assert.ok(buildPs.includes('Test-IsOfficialAntigravityPath'), 'build-hakimi.ps1 must guard official paths');
   assert.ok(buildPs.includes('Refusing to write into official source directory'), 'build-hakimi.ps1 must refuse writing into -From sourceDir');
   assert.ok(iconPs.includes('Refusing to modify official Antigravity path'), 'set-hakimi-icon.ps1 must guard official paths');
+  assert.ok(buildPs.includes('[switch]$AllowMissingGate'), 'build-hakimi.ps1 must support -AllowMissingGate');
+});
+
+test('uninstallHakimi refuses official paths, supports dry-run, and cleanly removes isolated dir + backups + shortcuts', () => {
+  const { uninstallHakimi } = require(path.join(WIN_ROOT, 'scripts', 'uninstall.js'));
+  assert.throws(() => uninstallHakimi({ appDir: 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Antigravity' }));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-win-uninstall-test-'));
+  try {
+    const appDir = path.join(tmpDir, 'AntigravityHakimi');
+    const bakDir = path.join(tmpDir, 'AntigravityHakimi.prev.123');
+    const lnkPath = path.join(tmpDir, '哈基米.lnk');
+    fs.mkdirSync(appDir, { recursive: true });
+    fs.mkdirSync(bakDir, { recursive: true });
+    fs.writeFileSync(path.join(appDir, 'Antigravity.exe'), 'MZ');
+    fs.writeFileSync(lnkPath, 'lnk');
+
+    const dry = uninstallHakimi({ appDir, shortcutPaths: [lnkPath], dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.dryRun, true);
+    assert.equal(dry.wouldRemove.length, 3);
+    assert.equal(fs.existsSync(appDir), true);
+
+    const res = uninstallHakimi({ appDir, shortcutPaths: [lnkPath], stopFn: () => ({ stopped: 0 }) });
+    assert.equal(res.ok, true);
+    assert.equal(fs.existsSync(appDir), false);
+    assert.equal(fs.existsSync(bakDir), false);
+    assert.equal(fs.existsSync(lnkPath), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('doctor passes when build-meta records skipped_missing_gate from -AllowMissingGate build', () => {
+  const { writeBuildMeta } = require(path.join(WIN_ROOT, 'payload', 'dist', 'hakimi-builder.js'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hakimi-win-gate-test-'));
+  try {
+    const srcAppDir = path.join(tmpDir, 'src');
+    fs.mkdirSync(path.join(srcAppDir, 'dist', 'remote'), { recursive: true });
+    fs.writeFileSync(path.join(srcAppDir, 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.0.0', main: 'dist/main.js' }));
+    fs.writeFileSync(path.join(srcAppDir, 'dist', 'main.js'), "'use strict';\n");
+    fs.writeFileSync(path.join(srcAppDir, 'dist', 'utils.js'), [
+      "'use strict';",
+      'function setupNodeWrapper(env) { return env; }',
+      'function createWindow(url, storageManager, options) {',
+      '    const windowOptions = {};',
+      '    let win;',
+      '    void win.loadURL(url);',
+      '    return win;',
+      '}',
+      'function showOrCreateWindow(port) { const wins = []; if (wins.length) {',
+      '        wins[0].focus();',
+      '    } else {',
+      '        createWindow(`${constants_1.WINDOW_ORIGIN}:${port}/`);',
+      '    }}',
+    ].join('\n'));
+    fs.writeFileSync(path.join(srcAppDir, 'dist', 'preload.js'), "'use strict';\nconst electron_1 = require('electron');\n");
+    const srcAsar = path.join(tmpDir, 'src.asar');
+    asarEngine.builtinAsar.createPackageWithOptions(srcAppDir, srcAsar);
+
+    const hakimiDir = path.join(tmpDir, 'AntigravityHakimi');
+    fs.mkdirSync(path.join(hakimiDir, 'resources', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(hakimiDir, 'resources', 'bin', 'language_server.exe'), Buffer.from('not-a-patched-pe'));
+    packHakimiAsar({
+      srcAsar,
+      destAsar: path.join(hakimiDir, 'resources', 'app.asar'),
+      payloadDistDir: path.join(WIN_ROOT, 'payload', 'dist'),
+      skipConfig: true,
+    });
+    writeBuildMeta(hakimiDir, { officialVersion: '2.0.0', regionUnlockStatus: 'skipped_missing_gate' });
+
+    const doc = runDoctor({ appDir: hakimiDir, officialDir: srcAsar });
+    assert.equal(doc.ok, true, `Expected doctor ok with skipped_missing_gate, got: ${JSON.stringify(doc.issues)}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

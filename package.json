@@ -16,7 +16,8 @@
     "unlock:vscode": "node scripts/vscode-unlock.js --apply",
     "win-cli": "node scripts/hakimi-win-cli.js",
     "doctor": "node scripts/doctor.js",
-    "shortcut:updater": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/create-updater-shortcut.ps1"
+    "shortcut:updater": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/create-updater-shortcut.ps1",
+    "uninstall": "node scripts/uninstall.js"
   },
   "keywords": [
     "antigravity",

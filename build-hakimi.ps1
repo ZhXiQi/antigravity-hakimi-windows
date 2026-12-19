@@ -26,6 +26,7 @@ param(
   [switch]$NoCli,
   [switch]$NoOverwrite,
   [switch]$NoShortcut,
+  [switch]$AllowMissingGate,
   [switch]$CliOnly,
   [string]$CliBin = "",
   [ValidateSet("zh-CN", "en")]
@@ -50,6 +51,7 @@ build-hakimi.ps1 [Options]
   -NoCli                  Skip best-effort agy.exe CLI region unlock
   -NoOverwrite            Fail if -AppDir already exists
   -NoShortcut             Skip creating Desktop / Start Menu shortcuts
+  -AllowMissingGate       Continue installing desktop enhancements even if PE64 region unlock fails to match
   -CliOnly                Only unlock agy.exe CLI (skip desktop build)
   -CliBin <path>          Explicit agy.exe path
   -ClientLang <zh-CN|en>  Initial UI language (default: zh-CN)
@@ -188,10 +190,20 @@ try {
     (Join-Path $StagedApp "resources\app.asar.unpacked\bin\language_server.exe")
   )
   $LsPath = $LsCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  $RegionUnlockStatus = "skipped"
   if ($LsPath) {
     Write-Host "[build-hakimi] Applying PE64 region unlock: $LsPath" -ForegroundColor Cyan
     & node (Join-Path $ScriptRoot "scripts\region-unlock.js") --apply --binary $LsPath
-    if ($LASTEXITCODE -ne 0) { throw "PE64 region unlock failed on $LsPath" }
+    if ($LASTEXITCODE -ne 0) {
+      if ($AllowMissingGate) {
+        Write-Warning "[build-hakimi] PE64 region unlock did not match ($LsPath); continuing without binary patch because -AllowMissingGate was specified."
+        $RegionUnlockStatus = "skipped_missing_gate"
+      } else {
+        throw "PE64 region unlock failed on $LsPath (pass -AllowMissingGate to install desktop enhancements without region unlock)"
+      }
+    } else {
+      $RegionUnlockStatus = "patched"
+    }
   } else {
     Write-Warning "[build-hakimi] No language_server*.exe found under staged directory; skipping binary unlock."
   }
@@ -224,7 +236,7 @@ try {
   $env:HAKIMI_META_SRC = $SourceDir
   $env:HAKIMI_META_HASH = $AsarHash
   $env:HAKIMI_META_COMMIT = $GitCommit
-  $env:HAKIMI_META_UNLOCK = if ($LsPath) { "patched" } else { "skipped" }
+  $env:HAKIMI_META_UNLOCK = $RegionUnlockStatus
   $metaCode = "const b=require('./payload/dist/hakimi-builder'), m=require('./payload/dist/modules-config'); b.writeBuildMeta(process.env.HAKIMI_META_STAGE, { platform:'win32', arch:process.arch, officialVersion: m.readBundleShortVersion(process.env.HAKIMI_META_SRC) || 'unknown', hakimiCommit: process.env.HAKIMI_META_COMMIT || '', asarHeaderSha256: process.env.HAKIMI_META_HASH || '', regionUnlockStatus: process.env.HAKIMI_META_UNLOCK || 'skipped' });"
   Push-Location $ScriptRoot
   try { & node -e $metaCode } finally { Pop-Location }
