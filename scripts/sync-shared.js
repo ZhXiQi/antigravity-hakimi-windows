@@ -23,6 +23,7 @@ const SHARED_FILES = [
   'binary-utils.js',
   'hakimi-network.js',
   'hakimi-power-save.js',
+  'hakimi-ssd-mitigation.js',
   'local-api.js',
   'meter-collector.js',
   'meter-core.js',
@@ -33,8 +34,6 @@ const SHARED_FILES = [
   'meter-storage.js',
   'modular-installer.js',
   'region-unlock-core.py',
-  path.join('i18n', 'i18n-runtime.js'),
-  path.join('i18n', 'zh-CN.json'),
 ];
 
 /**

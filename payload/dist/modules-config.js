@@ -242,55 +242,19 @@ function inspectDiskModules(customPath = null) {
   const markdownFixReady =
     preloadStr.includes(TAGS.MARKDOWN_PRELOAD_START) && preloadStr.includes(TAGS.MARKDOWN_PRELOAD_END);
 
-  const chineseHasTags = preloadStr.includes(TAGS.CHINESE_START) && preloadStr.includes(TAGS.CHINESE_END);
-  let chineseStatus = 'not_injected';
-  let chineseReady = false;
-  let chineseReason = null;
-
-  if (!chineseHasTags) {
-    chineseStatus = 'not_injected';
-    chineseReady = false;
-    chineseReason = '磁盘尚未注入汉化脚本代码';
-  } else {
-    const hasDictData =
-      preloadStr.includes('__AGY_I18N_DATA__') &&
-      (preloadStr.includes('_dictData') || preloadStr.includes('context-meter:get-i18n-dict-sync'));
-    const hasRuntimeEngine =
-      preloadStr.includes('createI18nEngine') ||
-      preloadStr.includes('translateSingleUnit') ||
-      preloadStr.includes('MutationObserver');
-    const hasGateLogic =
-      preloadStr.includes('chinese.enabled === false') && preloadStr.includes('modules.json');
-
-    const dictMatch = preloadStr.match(/_dictData\s*=\s*(\{[\s\S]*?\});/);
-    let dictNonEmpty = false;
-    if (dictMatch && dictMatch[1]) {
-      dictNonEmpty = dictMatch[1].length > 500 && dictMatch[1].includes('"');
-    } else if (entries.includes('/dist/i18n/zh-CN.json')) {
-      try {
-        const externalDictBuf = builtinAsar.extractFile(asarPath, 'dist/i18n/zh-CN.json');
-        dictNonEmpty = externalDictBuf.length > 500 && externalDictBuf.includes('"exact"');
-      } catch {}
-    }
-
-    if (!hasDictData || !dictNonEmpty) {
-      chineseStatus = 'missing_resources';
-      chineseReady = false;
-      chineseReason = '磁盘已注入汉化标记，但汉化词库字典数据缺失或为空，无法实际生效';
-    } else if (!hasRuntimeEngine) {
-      chineseStatus = 'missing_resources';
-      chineseReady = false;
-      chineseReason = '磁盘已注入汉化标记，但汉化运行时引擎核心执行逻辑缺失';
-    } else if (!hasGateLogic) {
-      chineseStatus = 'missing_gate';
-      chineseReady = false;
-      chineseReason = '磁盘汉化代码缺少运行时配置门禁或有效配置路径，无法安全动态切换';
-    } else {
-      chineseStatus = 'ready';
-      chineseReady = true;
-      chineseReason = null;
-    }
+  let meterMainStr = '';
+  if (entries.includes('/dist/meter-main.js')) {
+    try {
+      meterMainStr = builtinAsar.extractFile(asarPath, 'dist/meter-main.js').toString('utf8');
+    } catch {}
   }
+  const chineseHasLegacyTags = preloadStr.includes(TAGS.CHINESE_START) && preloadStr.includes(TAGS.CHINESE_END);
+  const chineseReady = meterInjected && meterMainStr.includes('configureOfficialLocaleSession');
+  const chineseHasTags = chineseReady || chineseHasLegacyTags;
+  const chineseStatus = chineseReady ? 'ready' : 'not_injected';
+  const chineseReason = chineseReady
+    ? null
+    : '磁盘尚未包含官方语言包切换钩子，请重新运行 build-hakimi.ps1 重建 哈基米';
 
   let sshBootstrapInjected = false;
   let sshManagerInjected = false;

@@ -23,6 +23,8 @@ const {
 const {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT,
+  UNIFIED_SESSION_FLAG_FILE_NAME,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   PROFILES_SCHEMA_VERSION,
@@ -32,6 +34,7 @@ const {
   getDefaultStateDir,
   getDefaultUserDataDir,
   getDefaultAgDir,
+  resolveActiveKeychainSlot,
   isOfficialAntigravityBundle,
   createWindowsCredentialAdapter,
   computeTokenFingerprint,
@@ -181,14 +184,15 @@ function getAccountsStatus(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const adapter = options.adapter || createWindowsCredentialAdapter();
   const registry = loadProfilesRegistry({ stateDir });
-  const hasActiveToken = adapter.hasGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+  const activeSlot = resolveActiveKeychainSlot(options);
+  const hasActiveToken = adapter.hasGenericPassword(activeSlot.service, activeSlot.account);
 
   let activeEmail = '';
   let activeFingerprint = '';
   let activeTier = '';
   if (hasActiveToken && options.readActiveSecret !== false) {
     try {
-      const secret = adapter.readGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      const secret = adapter.readGenericPassword(activeSlot.service, activeSlot.account);
       if (secret) {
         activeEmail = extractEmailHintFromSecret(secret);
         activeFingerprint = computeTokenFingerprint(secret);
@@ -245,6 +249,7 @@ function getAccountsStatus(options = {}) {
     scope: 'local',
     backend: 'windows-credential-manager',
     hasActiveToken,
+    activeTokenSlot: activeSlot.slot,
     activePresent: hasActiveToken,
     activeFingerprint: activeFingerprint || activeProfile?.tokenFingerprint || null,
     activeEmail: effectiveEmail || activeProfile?.email || null,
@@ -326,7 +331,8 @@ function prepareRemoteSwitchAccountPayload(options = {}) {
 function saveCurrentAccount(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getDefaultStateDir();
   const adapter = options.adapter || createWindowsCredentialAdapter();
-  const secret = adapter.readGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+  const activeSlot = resolveActiveKeychainSlot(options);
+  const secret = adapter.readGenericPassword(activeSlot.service, activeSlot.account);
   if (!secret) {
     return { ok: false, supported: true, error: '当前 Windows 凭据管理器中没有已登录的 Antigravity 账号凭据' };
   }
@@ -357,6 +363,7 @@ function saveCurrentAccount(options = {}) {
     profile.label = String(options.label || profile.label || email || '账号').trim();
     profile.tierName = tierName || profile.tierName || '';
     profile.tokenFingerprint = fingerprint;
+    profile.tokenSlot = activeSlot.slot;
     profile.updatedAt = now;
   } else {
     profile = {
@@ -365,6 +372,7 @@ function saveCurrentAccount(options = {}) {
       label: String(options.label || email || `账号 ${registry.profiles.length + 1}`).trim(),
       tierName,
       tokenFingerprint: fingerprint,
+      tokenSlot: activeSlot.slot,
       createdAt: now,
       updatedAt: now,
       lastUsedAt: now,
@@ -444,11 +452,13 @@ function startColdSwitchAccount(options = {}) {
     action: 'switch',
     targetProfileId: target.id,
     targetEmail: target.email || '',
+    targetTokenSlot: target.tokenSlot || '',
     saveCurrentProfileId: options.saveCurrentProfileId || null,
     targetAppDir,
     stateDir,
     userDataDir: options.userDataDir || getDefaultUserDataDir(),
     agDir: options.agDir || getDefaultAgDir(),
+    geminiDir: options.geminiDir || undefined,
     homeDir: options.homeDir || os.homedir(),
   };
 
@@ -530,6 +540,8 @@ function touchProfileLastUsed(profileId, options = {}) {
 module.exports = {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT,
+  UNIFIED_SESSION_FLAG_FILE_NAME,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   isSupportedPlatform,

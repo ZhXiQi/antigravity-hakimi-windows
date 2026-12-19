@@ -46,7 +46,20 @@ const {
 } = require('./meter-ssh');
 
 let cachedMeterBundle = null;
-let cachedI18nDictJson = null;
+
+const OFFICIAL_LOCALE_URL_FILTER = {
+  urls: [
+    'http://127.0.0.1/*i18n/en.json*',
+    'https://127.0.0.1/*i18n/en.json*',
+    'http://localhost/*i18n/en.json*',
+    'https://localhost/*i18n/en.json*',
+  ],
+};
+const OFFICIAL_LOCALE_PROBE_TIMEOUT_MS = 800;
+const localeConfiguredSessions = new WeakSet();
+const verifiedOfficialLocaleUrls = new Map();
+const inFlightOfficialLocaleProbes = new Map();
+const officialLocaleWebContentsIds = new Set();
 
 function getCachedMeterBundle() {
   const corePath = path.join(__dirname, 'meter-core.js');
@@ -69,23 +82,166 @@ function getCachedMeterBundle() {
   }
 }
 
-function getCachedI18nDictJson() {
-  if (cachedI18nDictJson !== null) return cachedI18nDictJson;
+function resolveOfficialZhCnUrl(rawUrl) {
   try {
-    const dictPath = path.join(__dirname, 'i18n', 'zh-CN.json');
-    if (!fs.existsSync(dictPath)) return null;
-    const raw = fs.readFileSync(dictPath, 'utf8');
-    if (raw && raw.length > 2) {
-      cachedI18nDictJson = raw;
-      return cachedI18nDictJson;
+    const parsed = new URL(String(rawUrl || ''));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') return null;
+    if (!parsed.pathname.endsWith('/i18n/en.json')) return null;
+    parsed.pathname = `${parsed.pathname.slice(0, -'/en.json'.length)}/zh-CN.json`;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function isClientChineseEnabled(deps = {}) {
+  try {
+    const loadCfg = typeof deps.loadModulesConfig === 'function'
+      ? deps.loadModulesConfig
+      : require('./modules-config').loadModulesConfig;
+    const ch = loadCfg()?.modules?.chinese;
+    return Boolean(ch && ch.enabled !== false && ch.language !== 'en');
+  } catch {
+    return false;
+  }
+}
+
+async function probeOfficialLocaleUrl(ses, zhUrl, deps = {}) {
+  if (verifiedOfficialLocaleUrls.has(zhUrl)) {
+    return verifiedOfficialLocaleUrls.get(zhUrl);
+  }
+  const existing = inFlightOfficialLocaleProbes.get(zhUrl);
+  if (existing) return existing;
+
+  const fetchFn = typeof deps.fetchFn === 'function'
+    ? deps.fetchFn
+    : (typeof ses?.fetch === 'function' ? ses.fetch.bind(ses) : null);
+  if (!fetchFn) return false;
+
+  const timeoutMs = Number.isFinite(Number(deps.timeoutMs))
+    ? Number(deps.timeoutMs)
+    : OFFICIAL_LOCALE_PROBE_TIMEOUT_MS;
+
+  const run = (async () => {
+    try {
+      const init = { credentials: 'include' };
+      if (timeoutMs > 0 && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        init.signal = AbortSignal.timeout(timeoutMs);
+      }
+      const res = await fetchFn(zhUrl, init);
+      if (!res || !res.ok) {
+        if (res && (res.status === 404 || res.status === 410)) {
+          verifiedOfficialLocaleUrls.set(zhUrl, false);
+        }
+        return false;
+      }
+      const data = await res.json();
+      const valid = Boolean(data && typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length > 0);
+      verifiedOfficialLocaleUrls.set(zhUrl, valid);
+      return valid;
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        verifiedOfficialLocaleUrls.set(zhUrl, false);
+      }
+      return false;
+    } finally {
+      if (inFlightOfficialLocaleProbes.get(zhUrl) === run) {
+        inFlightOfficialLocaleProbes.delete(zhUrl);
+      }
     }
+  })();
+
+  inFlightOfficialLocaleProbes.set(zhUrl, run);
+  return run;
+}
+
+function markOfficialLocaleRedirected(webContentsId, deps = {}) {
+  if (typeof webContentsId !== 'number') return;
+  officialLocaleWebContentsIds.add(webContentsId);
+  try {
+    const getWcById = typeof deps.getWebContentsById === 'function'
+      ? deps.getWebContentsById
+      : (id) => require('electron')?.webContents?.fromId?.(id);
+    const wc = getWcById(webContentsId);
+    if (!wc || wc.isDestroyed?.() || typeof wc.executeJavaScript !== 'function') return;
+    const getRemote = typeof deps.getRemoteBackendForSender === 'function'
+      ? deps.getRemoteBackendForSender
+      : getRemoteBackendForSender;
+    if (getRemote(wc)) return;
+    void Promise.resolve(
+      wc.executeJavaScript('if (document.documentElement) document.documentElement.lang = "zh-CN";')
+    ).catch(() => {});
   } catch {}
-  return null;
+}
+
+function configureOfficialLocaleSession(ses, deps = {}) {
+  if (!ses || typeof ses.webRequest?.onBeforeRequest !== 'function') return false;
+  try {
+    const checkRemote = typeof deps.isRemoteSession === 'function'
+      ? deps.isRemoteSession
+      : (s) => {
+          try {
+            const sec = require('./remote/remoteWindowSecurity');
+            return Boolean(sec && typeof sec.isRemoteSession === 'function' && sec.isRemoteSession(s));
+          } catch {
+            return false;
+          }
+        };
+    if (checkRemote(ses)) return false;
+  } catch {
+    return false;
+  }
+  let defaultSession = deps.defaultSession;
+  if (defaultSession === undefined) {
+    try {
+      defaultSession = require('electron')?.session?.defaultSession ?? null;
+    } catch {
+      defaultSession = null;
+    }
+  }
+  if (!defaultSession || ses !== defaultSession) return false;
+  if (localeConfiguredSessions.has(ses)) return true;
+
+  ses.webRequest.onBeforeRequest(OFFICIAL_LOCALE_URL_FILTER, (details, callback) => {
+    const method = String(details?.method || 'GET').toUpperCase();
+    const zhUrl = method === 'GET' ? resolveOfficialZhCnUrl(details?.url) : null;
+    if (!zhUrl || !isClientChineseEnabled(deps)) {
+      callback({});
+      return;
+    }
+    if (verifiedOfficialLocaleUrls.has(zhUrl)) {
+      if (verifiedOfficialLocaleUrls.get(zhUrl) === true) {
+        markOfficialLocaleRedirected(details?.webContentsId, deps);
+        callback({ redirectURL: zhUrl });
+      } else {
+        callback({});
+      }
+      return;
+    }
+    void probeOfficialLocaleUrl(ses, zhUrl, deps).then(
+      (ok) => {
+        if (ok && isClientChineseEnabled(deps)) {
+          markOfficialLocaleRedirected(details?.webContentsId, deps);
+          callback({ redirectURL: zhUrl });
+        } else {
+          callback({});
+        }
+      },
+      () => {
+        try { callback({}); } catch {}
+      }
+    );
+  });
+  localeConfiguredSessions.add(ses);
+  return true;
 }
 
 function clearRuntimeCaches() {
   cachedMeterBundle = null;
-  cachedI18nDictJson = null;
+  verifiedOfficialLocaleUrls.clear();
+  inFlightOfficialLocaleProbes.clear();
+  officialLocaleWebContentsIds.clear();
 }
 
 function getMeterSource(options = {}) {
@@ -98,13 +254,9 @@ function getMeterSource(options = {}) {
         bootstrap += `window.__AGContextMeterSettings = ${JSON.stringify(settingsSnap)};\n`;
       }
     } catch {}
-    try {
-      const { loadModulesConfig } = require('./modules-config');
-      const mCfg = loadModulesConfig();
-      if (mCfg?.modules?.chinese) {
-        bootstrap += `window.__AGY_CHINESE_CONFIG__ = ${JSON.stringify(mCfg.modules.chinese)};\n`;
-      }
-    } catch {}
+    if (options && options.officialLocaleActive) {
+      bootstrap += 'if (document.documentElement) document.documentElement.lang = "zh-CN";\n';
+    }
     try {
       const remoteMeta = options && options.remote
         ? { kind: 'ssh', hostId: String(options.remote.hostId || ''), label: String(options.remote.label || '') }
@@ -337,6 +489,7 @@ async function handleRestartHost(event, options = {}) {
 function registerIpcOnce() {
   if (registered || !ipcMain) return;
   registered = true;
+  try { configureOfficialLocaleSession(require('electron')?.session?.defaultSession); } catch {}
 
   ipcMain.handle('context-meter:record-calls', (event, calls) => handleRecordCalls(event, calls));
 
@@ -479,24 +632,6 @@ function registerIpcOnce() {
   ipcMain.handle('context-meter:network-settings', handleNetworkSettings);
   ipcMain.handle('context-meter:sleep-blocker-settings', handleSleepBlockerSettings);
   ipcMain.handle('context-meter:window-tabs-settings', handleWindowTabsSettings);
-
-  ipcMain.on('context-meter:get-chinese-config-sync', (event) => {
-    try {
-      const { loadModulesConfig } = require('./modules-config');
-      const cfg = loadModulesConfig();
-      event.returnValue = cfg?.modules?.chinese || null;
-    } catch (e) {
-      event.returnValue = null;
-    }
-  });
-
-  ipcMain.on('context-meter:get-i18n-dict-sync', (event) => {
-    try {
-      event.returnValue = getCachedI18nDictJson();
-    } catch (e) {
-      event.returnValue = null;
-    }
-  });
 
   ipcMain.handle('context-meter:restart-language-servers', async (event) => {
     const url = isLocalMainFrameSender(event);
@@ -807,7 +942,10 @@ async function ensureMeterInjected(win, options = {}) {
         } catch {}
       }
 
-      const runtimeSource = getMeterSource({ remote });
+      const runtimeSource = getMeterSource({
+        remote,
+        officialLocaleActive: Boolean(!remote && officialLocaleWebContentsIds.has(wc.id)),
+      });
       if (!runtimeSource) return false;
 
       await wc.executeJavaScript(runtimeSource);
@@ -952,7 +1090,19 @@ exports.installContextMeter = function (win) {
     boundWebContents.add(wc);
     if (shouldConfigureWindowProxySession(win, wc)) {
       Promise.resolve(require('./hakimi-network').configureProxySession(wc.session)).catch(() => {});
+      try { configureOfficialLocaleSession(wc.session); } catch {}
     }
+    wc.on('did-start-navigation', (_event, detailsOrUrl, isInPlace, isMainFrame) => {
+      const sameDoc = detailsOrUrl && typeof detailsOrUrl === 'object'
+        ? Boolean(detailsOrUrl.isSameDocument)
+        : Boolean(isInPlace);
+      const mainFrame = detailsOrUrl && typeof detailsOrUrl === 'object'
+        ? detailsOrUrl.isMainFrame !== false
+        : isMainFrame !== false;
+      if (mainFrame && !sameDoc) {
+        officialLocaleWebContentsIds.delete(wc.id);
+      }
+    });
     wc.on('did-finish-load', () => {
       void ensureMeterInjected(win, { force: true });
       const remote = getRemoteBackendForWindow(win);
@@ -973,6 +1123,7 @@ exports.installContextMeter = function (win) {
     });
     wc.on('zoom-changed', () => syncWindowOverlayHeight(win));
     wc.once?.('destroyed', () => {
+      officialLocaleWebContentsIds.delete(wc.id);
       try {
         require('./meter-shell-runner').stopAllRunsForOwner(String(wc.id));
       } catch {}
@@ -1091,6 +1242,9 @@ try {
       } catch {}
     });
     const bindPowerMonitor = () => {
+      try {
+        configureOfficialLocaleSession(require('electron')?.session?.defaultSession);
+      } catch {}
       try {
         const pm = powerMonitor || require('electron')?.powerMonitor;
         if (pm && typeof pm.on === 'function') {
@@ -2064,5 +2218,6 @@ exports.shouldConfigureWindowProxySession = shouldConfigureWindowProxySession;
 exports.isHostRunInBackgroundEnabled = isHostRunInBackgroundEnabled;
 exports.getWindowWebContents = getWindowWebContents;
 exports.getMeterSource = getMeterSource;
-exports.getCachedI18nDictJson = getCachedI18nDictJson;
+exports.resolveOfficialZhCnUrl = resolveOfficialZhCnUrl;
+exports.configureOfficialLocaleSession = configureOfficialLocaleSession;
 exports.clearRuntimeCaches = clearRuntimeCaches;

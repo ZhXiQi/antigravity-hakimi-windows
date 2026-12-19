@@ -24,6 +24,10 @@ const { spawn, spawnSync } = require('child_process');
 
 const ACTIVE_KEYCHAIN_SERVICE = 'gemini';
 const ACTIVE_KEYCHAIN_ACCOUNT = 'antigravity';
+const ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT = 'antigravity-unified';
+const UNIFIED_SESSION_FLAG_FILE_NAME = 'antigravity-unified-session';
+const TOKEN_SLOT_LEGACY = 'legacy';
+const TOKEN_SLOT_UNIFIED = 'unified';
 const VAULT_KEYCHAIN_SERVICE = 'antigravity-hakimi-accounts';
 const PROFILES_FILE_NAME = 'account-profiles-v1.json';
 const PROFILES_SCHEMA_VERSION = '1.0.0';
@@ -85,6 +89,67 @@ function getDefaultUserDataDir(platform = process.platform, env = process.env, h
 function getDefaultAgDir(env = process.env, homeDir = os.homedir()) {
   if (env.AG_DIR && String(env.AG_DIR).trim()) return path.resolve(String(env.AG_DIR).trim());
   return path.join(homeDir, '.gemini', 'antigravity');
+}
+
+function resolveGeminiDir(options = {}) {
+  if (options.geminiDir && String(options.geminiDir).trim()) {
+    return path.resolve(String(options.geminiDir).trim());
+  }
+  const homeDir = options.homeDir ? path.resolve(String(options.homeDir)) : os.homedir();
+  return path.join(homeDir, '.gemini');
+}
+
+function getUnifiedSessionFlagPath(options = {}) {
+  return path.join(resolveGeminiDir(options), UNIFIED_SESSION_FLAG_FILE_NAME);
+}
+
+function normalizeTokenSlot(raw) {
+  if (raw === TOKEN_SLOT_UNIFIED || raw === TOKEN_SLOT_LEGACY) return raw;
+  return '';
+}
+
+function getKeychainSlotDescriptor(slot, options = {}) {
+  const isUnified = normalizeTokenSlot(slot) === TOKEN_SLOT_UNIFIED;
+  return {
+    slot: isUnified ? TOKEN_SLOT_UNIFIED : TOKEN_SLOT_LEGACY,
+    service: ACTIVE_KEYCHAIN_SERVICE,
+    account: isUnified ? ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT : ACTIVE_KEYCHAIN_ACCOUNT,
+    isUnified,
+    flagPath: getUnifiedSessionFlagPath(options),
+  };
+}
+
+function resolveActiveKeychainSlot(options = {}) {
+  const flagPath = getUnifiedSessionFlagPath(options);
+  return getKeychainSlotDescriptor(
+    fs.existsSync(flagPath) ? TOKEN_SLOT_UNIFIED : TOKEN_SLOT_LEGACY,
+    options
+  );
+}
+
+function syncUnifiedSessionFlag(flagPath, enabled) {
+  try {
+    if (enabled) {
+      if (!fs.existsSync(flagPath)) {
+        fs.mkdirSync(path.dirname(flagPath), { recursive: true });
+        fs.writeFileSync(flagPath, '', 'utf8');
+      }
+      return { ok: true };
+    }
+    if (fs.existsSync(flagPath)) fs.unlinkSync(flagPath);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || '同步统一会话标记文件失败' };
+  }
+}
+
+function extractTokenSlotFromSecret(secret) {
+  const parsed = unwrapStoredTokenJson(secret);
+  return parsed && parsed.unified === true ? TOKEN_SLOT_UNIFIED : '';
+}
+
+function resolveTokenSlotForSecret(secret, recordedSlot) {
+  return extractTokenSlotFromSecret(secret) || normalizeTokenSlot(recordedSlot) || TOKEN_SLOT_LEGACY;
 }
 
 function isOfficialAntigravityBundle(targetPath) {
@@ -534,13 +599,23 @@ function executeColdAccountJob(job, options = {}) {
       if (!targetSecret) {
         return finish({ ok: false, error: '目标账号在 Windows 凭据管理器中已缺失，切换已中止' });
       }
+      const activeSlot = resolveActiveKeychainSlot({ homeDir, geminiDir: job.geminiDir });
+      const targetSlotName = resolveTokenSlotForSecret(targetSecret, job.targetTokenSlot);
+      const targetSlot = getKeychainSlotDescriptor(targetSlotName, { homeDir, geminiDir: job.geminiDir });
+
       if (job.saveCurrentProfileId) {
-        const curSecret = adapter.readGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+        const curSecret = adapter.readGenericPassword(activeSlot.service, activeSlot.account);
         if (curSecret) {
           adapter.writeGenericPassword(VAULT_KEYCHAIN_SERVICE, job.saveCurrentProfileId, curSecret);
         }
       }
-      adapter.writeGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT, targetSecret);
+      adapter.writeGenericPassword(targetSlot.service, targetSlot.account, targetSecret);
+      const flagSync = syncUnifiedSessionFlag(targetSlot.flagPath, targetSlot.isUnified);
+      if (!flagSync.ok) {
+        return finish({ ok: false, error: flagSync.error });
+      }
+      const inactiveAccount = targetSlot.isUnified ? ACTIVE_KEYCHAIN_ACCOUNT : ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT;
+      try { adapter.deleteGenericPassword(ACTIVE_KEYCHAIN_SERVICE, inactiveAccount); } catch {}
       cleanupAccountLocalResidue({
         homeDir,
         userDataDir,
@@ -548,13 +623,19 @@ function executeColdAccountJob(job, options = {}) {
         targetEmail: job.targetEmail || extractEmailHintFromSecret(targetSecret),
       });
     } else if (job.action === 'prepare_add') {
+      const activeSlot = resolveActiveKeychainSlot({ homeDir, geminiDir: job.geminiDir });
       if (job.saveCurrentProfileId) {
-        const curSecret = adapter.readGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+        const curSecret = adapter.readGenericPassword(activeSlot.service, activeSlot.account);
         if (curSecret) {
           adapter.writeGenericPassword(VAULT_KEYCHAIN_SERVICE, job.saveCurrentProfileId, curSecret);
         }
       }
       adapter.deleteGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_KEYCHAIN_ACCOUNT);
+      adapter.deleteGenericPassword(ACTIVE_KEYCHAIN_SERVICE, ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT);
+      const flagSync = syncUnifiedSessionFlag(activeSlot.flagPath, false);
+      if (!flagSync.ok) {
+        return finish({ ok: false, error: flagSync.error });
+      }
       cleanupAccountLocalResidue({ homeDir, userDataDir, agDir, targetEmail: '' });
     } else {
       return finish({ ok: false, error: `未知冷切换动作: ${job.action}` });
@@ -600,6 +681,10 @@ if (require.main === module) {
 module.exports = {
   ACTIVE_KEYCHAIN_SERVICE,
   ACTIVE_KEYCHAIN_ACCOUNT,
+  ACTIVE_UNIFIED_KEYCHAIN_ACCOUNT,
+  UNIFIED_SESSION_FLAG_FILE_NAME,
+  TOKEN_SLOT_LEGACY,
+  TOKEN_SLOT_UNIFIED,
   VAULT_KEYCHAIN_SERVICE,
   PROFILES_FILE_NAME,
   PROFILES_SCHEMA_VERSION,
@@ -612,6 +697,14 @@ module.exports = {
   getDefaultStateDir,
   getDefaultUserDataDir,
   getDefaultAgDir,
+  resolveGeminiDir,
+  getUnifiedSessionFlagPath,
+  normalizeTokenSlot,
+  getKeychainSlotDescriptor,
+  resolveActiveKeychainSlot,
+  syncUnifiedSessionFlag,
+  extractTokenSlotFromSecret,
+  resolveTokenSlotForSecret,
   isOfficialAntigravityBundle,
   formatWinCredTarget,
   createWindowsCredentialAdapter,

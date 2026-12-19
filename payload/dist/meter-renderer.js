@@ -2345,6 +2345,28 @@
           </div>
         </div>
 
+        <!-- 5.5 模型额度卡片显示（支持彻底隐藏，含最小化圆环） -->
+        <div class="ctx-settings-card" id="model-quota-settings-card" data-collapsed="true">
+          <button id="btn-collapse-model-quota-settings" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="model-quota-settings-body">
+            <span class="ctx-settings-card-title" data-i18n="settings.modelQuota.title">📊 模型额度卡片显示</span>
+            <span class="ctx-settings-card-hdr-right">
+              <span id="model-quota-settings-badge" class="key-pill pill-muted" data-i18n="settings.modelQuota.badgeShown">显示中</span>
+              <span class="ctx-settings-card-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div id="model-quota-settings-body" class="ctx-settings-card-body" hidden>
+            <label class="ctx-toggle-row" for="btn-toggle-model-quota-card">
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="settings.modelQuota.toggleTitle">显示模型额度卡片</span>
+                <span class="ctx-toggle-row-sub" data-i18n="settings.modelQuota.toggleSub">关闭后彻底隐藏左下角模型额度卡片（含最小化圆环），卡片内的 Effort 速切、模型快捷键弹窗入口与拼车占比行也会一并隐藏；多账号切换仍可在上方设置卡片中操作</span>
+              </span>
+              <button id="btn-toggle-model-quota-card" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" data-i18n-aria="settings.modelQuota.toggleTitle">
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
+          </div>
+        </div>
+
         <!-- 5.6 拼车本机占比显示开关（默认关闭，拼车用户按需开启） -->
         <div class="ctx-settings-card" id="quota-share-settings-card" data-collapsed="true">
           <button id="btn-collapse-quota-share" class="ctx-settings-card-hdr ctx-settings-card-toggle" type="button" aria-expanded="false" aria-controls="quota-share-settings-body">
@@ -3252,9 +3274,9 @@
     'settings.clientLang.title': { 'zh-CN': '🖥️ 客户端界面语言（Antigravity 本身）', 'zh-TW': '🖥️ 用戶端介面語言（Antigravity 本身）', en: '🖥️ Client UI Language (Antigravity)' },
     'settings.clientLang.aria': { 'zh-CN': '客户端界面语言', 'zh-TW': '用戶端介面語言', en: 'Client UI language' },
     'settings.clientLang.statusLabel': { 'zh-CN': '客户端当前语言与生效方式', 'zh-TW': '用戶端目前語言與生效方式', en: 'Client language status & apply behavior' },
-    'settings.clientLang.licenseNote': { 'zh-CN': '说明：此设置控制 Antigravity 客户端本身，与上方插件面板语言相互独立。切换客户端语言需重新安装/重启客户端后生效。由于上游客户端繁體中文词典（qqxpee/antigravity2-cn）未声明开源许可证，暂未内置客户端繁體中文选项。', 'zh-TW': '說明：此設定控制 Antigravity 用戶端本身，與上方外掛面板語言相互獨立。切換用戶端語言需重新安裝／重新啟動用戶端後生效。由於上游用戶端繁體中文詞典（qqxpee/antigravity2-cn）未聲明開源授權，暫未內建用戶端繁體中文選項。', en: 'Note: Controls Antigravity itself, independent from Panel Language. Changing client language requires reinstalling/restarting Antigravity. Traditional Chinese client dicts (upstream qqxpee/antigravity2-cn) have no declared license and are not bundled.' },
+    'settings.clientLang.licenseNote': { 'zh-CN': '说明：此设置控制本机 Antigravity 客户端界面（启用内置官方简体中文语言包），与上方插件面板语言相互独立。切换后需重启或刷新客户端生效；Remote SSH 窗口不受此设置影响。', 'zh-TW': '說明：此設定控制本機 Antigravity 用戶端介面（啟用內建官方簡體中文語言包），與上方外掛面板語言相互獨立。切換後需重新啟動或重新整理用戶端生效；Remote SSH 視窗不受此設定影響。', en: 'Note: Controls the local Antigravity client UI using the bundled official zh-CN locale pack, independent from Panel Language. Restart or reload to apply; Remote SSH windows are not affected.' },
     'settings.clientLang.sourceLabel': { 'zh-CN': '汉化方案来源：', 'zh-TW': '中文化方案來源：', en: 'Localization source:' },
-    'settings.clientLang.sourceValue': { 'zh-CN': 'AntigravityChinese (开源社区贡献)', 'zh-TW': 'AntigravityChinese（開源社群貢獻）', en: 'AntigravityChinese (Community)' },
+    'settings.clientLang.sourceValue': { 'zh-CN': 'Antigravity 官方内置语言包', 'zh-TW': 'Antigravity 官方內建語言包', en: 'Antigravity built-in locale pack' },
     'settings.colors.title': { 'zh-CN': '🎨 指标与背景颜色自定义（默认跟随主题）', 'zh-TW': '🎨 指標與背景顏色自訂（預設跟隨主題）', en: '🎨 Metric & Background Colors (Follow Theme)' },
     'settings.colors.panelBg': { 'zh-CN': '面板与菜单统一背景色（0级跟随 / 自定义）', 'zh-TW': '面板與選單統一背景色（0 級跟隨 / 自訂）', en: 'Panel & menu background (Auto / Custom)' },
     'settings.colors.ringUsed': { 'zh-CN': '圆环已用部分', 'zh-TW': '圓環已用部分', en: 'Ring used' },
@@ -3336,16 +3358,16 @@
     'mod.zh.errDetect': { 'zh-CN': '检测汉化状态异常: {err}', 'zh-TW': '偵測中文化狀態異常: {err}', en: 'Error detecting client language status: {err}' },
     'mod.zh.badgeRestartEn': { 'zh-CN': '⏳ 需重启恢复英文', 'zh-TW': '⏳ 需重啟恢復英文', en: '⏳ Restart for English' },
     'mod.zh.badgeOffReady': { 'zh-CN': '⚪ 已关闭 (官方英文)', 'zh-TW': '⚪ 已關閉 (官方英文)', en: '⚪ English (Active)' },
-    'mod.zh.badgeNotInstalled': { 'zh-CN': '⚪ 官方英文 (未注入汉化)', 'zh-TW': '⚪ 官方英文 (未注入中文化)', en: '⚪ English (Default)' },
-    'mod.zh.badgeActive': { 'zh-CN': '🟢 已翻译生效', 'zh-TW': '🟢 已翻譯生效', en: '🟢 zh-CN Active' },
-    'mod.zh.badgeNotInjected': { 'zh-CN': '⚠️ 磁盘未注入', 'zh-TW': '⚠️ 磁碟未注入', en: '⚠️ Not Injected' },
+    'mod.zh.badgeNotInstalled': { 'zh-CN': '⚪ 官方英文 (未就绪)', 'zh-TW': '⚪ 官方英文 (未就緒)', en: '⚪ English (Default)' },
+    'mod.zh.badgeActive': { 'zh-CN': '🟢 已生效', 'zh-TW': '🟢 已生效', en: '🟢 zh-CN Active' },
+    'mod.zh.badgeNotInjected': { 'zh-CN': '⚠️ 钩子缺失', 'zh-TW': '⚠️ 鉤子缺失', en: '⚠️ Not Ready' },
     'mod.zh.badgePendingRestart': { 'zh-CN': '⏳ 待重启客户端生效', 'zh-TW': '⏳ 待重啟用戶端生效', en: '⏳ Restart Required' },
-    'mod.zh.descRestartEn': { 'zh-CN': '已切换为官方英文；当前界面仍保留已加载的中文 DOM 缓存，需完全退出并重新打开 Antigravity 客户端后彻底生效。', 'zh-TW': '已切換為官方英文；目前介面仍保留已載入的中文 DOM 快取，需完全結束並重新開啟 Antigravity 用戶端後徹底生效。', en: 'Switched to English; current UI still retains loaded Chinese DOM cache. Fully quit and reopen Antigravity to apply.' },
-    'mod.zh.descOffReady': { 'zh-CN': '客户端当前保持官方原生英文（磁盘已具备简体中文资源与配置门禁，切换为简体中文并重启即可生效）。', 'zh-TW': '用戶端目前保持官方原生英文（磁碟已具備簡體中文資源與設定門禁，切換為簡體中文並重啟即可生效）。', en: 'Client is running native English (zh-CN resources are staged on disk; switch to zh-CN and restart to apply).' },
-    'mod.zh.descOffNotInstalled': { 'zh-CN': '客户端汉化处于未安装状态，保持官方原生英文界面。', 'zh-TW': '用戶端中文化處於未安裝狀態，保持官方原生英文介面。', en: 'Client localization is not installed; running native English.' },
-    'mod.zh.descActive': { 'zh-CN': '客户端简体中文运行中：DOM 监听器正常工作，左侧边栏与核心菜单已翻译。', 'zh-TW': '用戶端簡體中文執行中：DOM 監聽器正常運作，左側邊欄與核心選單已翻譯。', en: 'Client zh-CN localization is active.' },
-    'mod.zh.descNeedInject': { 'zh-CN': '配置已开启简体中文，但当前磁盘 ASAR 未注入汉化资源；请重新运行 bash ./build-hakimi.sh 重建 哈基米 (Windows)。', 'zh-TW': '設定已開啟簡體中文，但目前磁碟 ASAR 未注入中文化資源；請重新執行 bash ./build-hakimi.sh 重建 哈基米 (Windows)。', en: 'zh-CN is enabled in config, but ASAR lacks localization injection. Rebuild with: bash ./build-hakimi.sh' },
-    'mod.zh.descPendingRestart': { 'zh-CN': '简体中文代码已注入且配置已开启；需完全退出并重新打开 Antigravity 客户端加载生效。', 'zh-TW': '簡體中文程式碼已注入且設定已開啟；需完全結束並重新開啟 Antigravity 用戶端載入生效。', en: 'zh-CN localization is injected and enabled; quit and reopen Antigravity to take effect.' },
+    'mod.zh.descRestartEn': { 'zh-CN': '已切换为官方英文；当前窗口仍使用已加载的中文语言包，重启或刷新客户端后生效。', 'zh-TW': '已切換為官方英文；目前視窗仍使用已載入的中文語言包，重新啟動或重新整理用戶端後生效。', en: 'Switched to English; current window still uses the loaded zh-CN pack. Restart or reload to apply.' },
+    'mod.zh.descOffReady': { 'zh-CN': '客户端当前保持官方原生英文（切换为简体中文并重启或刷新即可加载官方内置语言包）。', 'zh-TW': '用戶端目前保持官方原生英文（切換為簡體中文並重新啟動或重新整理即可載入官方內建語言包）。', en: 'Client is running native English (switch to zh-CN and restart or reload to load the built-in official pack).' },
+    'mod.zh.descOffNotInstalled': { 'zh-CN': '客户端语言切换钩子未就绪，保持官方原生英文界面。', 'zh-TW': '用戶端語言切換鉤子未就緒，保持官方原生英文介面。', en: 'Client locale hook is not ready; running native English.' },
+    'mod.zh.descActive': { 'zh-CN': '客户端简体中文运行中：已加载 Antigravity 官方内置简体中文语言包。', 'zh-TW': '用戶端簡體中文執行中：已載入 Antigravity 官方內建簡體中文語言包。', en: 'Client zh-CN localization is active using the built-in official locale pack.' },
+    'mod.zh.descNeedInject': { 'zh-CN': '配置已开启简体中文，但当前磁盘 ASAR 缺少官方语言包切换钩子；请重新运行 bash ./build-hakimi.sh 重建 哈基米 (Windows)。', 'zh-TW': '設定已開啟簡體中文，但目前磁碟 ASAR 缺少官方語言包切換鉤子；請重新執行 bash ./build-hakimi.sh 重建 哈基米 (Windows)。', en: 'zh-CN is enabled in config, but ASAR lacks the official locale hook. Rebuild with: bash ./build-hakimi.sh' },
+    'mod.zh.descPendingRestart': { 'zh-CN': '简体中文配置已开启；重启或刷新客户端后加载官方内置语言包（需 Antigravity 2.41.1+）。', 'zh-TW': '簡體中文設定已開啟；重新啟動或重新整理用戶端後載入官方內建語言包（需 Antigravity 2.41.1+）。', en: 'zh-CN is enabled; restart or reload Antigravity to load the built-in official locale pack (requires Antigravity 2.41.1+).' },
     'mod.zh.btnDisable': { 'zh-CN': '切换为官方英文 (需重启)', 'zh-TW': '切換為官方英文 (需重啟)', en: 'Switch to English (Restart)' },
     'mod.zh.btnEnable': { 'zh-CN': '切换为简体中文 (需重启)', 'zh-TW': '切換為簡體中文 (需重啟)', en: 'Switch to 简体中文 (Restart)' },
     'mod.zh.toggleFail': { 'zh-CN': '切换客户端语言失败', 'zh-TW': '切換用戶端語言失敗', en: 'Failed to switch client language' },
@@ -4116,6 +4138,11 @@
       'settings.convActions.archiveSub': { 'zh-CN': '关闭后隐藏侧边栏会话行外露的归档图标，避免点击或悬停时误触归档', 'zh-TW': '關閉後隱藏側邊欄工作階段列外露的封存圖示，避免點擊或懸停時誤觸封存', en: 'Hide the inline Archive icon on sidebar conversation rows to avoid accidental archiving' },
       'settings.convActions.pinTitle': { 'zh-CN': '显示置顶按钮', 'zh-TW': '顯示置頂按鈕', en: 'Show Pin Button' },
       'settings.convActions.pinSub': { 'zh-CN': '关闭后隐藏侧边栏会话行外露的置顶图标，界面更清爽', 'zh-TW': '關閉後隱藏側邊欄工作階段列外露的置頂圖示，介面更清爽', en: 'Hide the inline Pin icon on sidebar conversation rows for a cleaner sidebar' },
+      'settings.modelQuota.title': { 'zh-CN': '📊 模型额度卡片显示', 'zh-TW': '📊 模型額度卡片顯示', en: '📊 Model Quota Card' },
+      'settings.modelQuota.badgeShown': { 'zh-CN': '显示中', 'zh-TW': '顯示中', en: 'Shown' },
+      'settings.modelQuota.badgeHidden': { 'zh-CN': '已隐藏', 'zh-TW': '已隱藏', en: 'Hidden' },
+      'settings.modelQuota.toggleTitle': { 'zh-CN': '显示模型额度卡片', 'zh-TW': '顯示模型額度卡片', en: 'Show Model Quota Card' },
+      'settings.modelQuota.toggleSub': { 'zh-CN': '关闭后彻底隐藏左下角模型额度卡片（含最小化圆环），卡片内的 Effort 速切、模型快捷键弹窗入口与拼车占比行也会一并隐藏；多账号切换仍可在上方设置卡片中操作', 'zh-TW': '關閉後徹底隱藏左下角模型額度卡片（含最小化圓環），卡片內的 Effort 速切、模型快捷鍵彈窗入口與拼車佔比列也會一併隱藏；多帳號切換仍可在上方設定卡片中操作', en: 'Completely hide the bottom-left model quota card (including its minimized ring). The inline Effort stepper, model shortcuts popover button, and local share row are hidden too; account switching remains available in the settings card above.' },
 
       // Side Question 完成未读提示与直达
       'sq.unread.single': { 'zh-CN': '旁路提问已完成', 'zh-TW': '旁路提問已完成', en: 'Side question finished' },
@@ -5408,6 +5435,11 @@
           '[data-aux-pane-focus-scope="true"] > div[data-active-tab-id] {',
           '  padding-right: calc(var(--right-cluster-width, 140px) - 4px) !important;',
           '}',
+          '[data-side-panel-strip] .agy-aux-tab,',
+          '[data-side-panel-strip] [data-tab-id],',
+          '[data-side-panel-strip] button {',
+          '  -webkit-app-region: no-drag;',
+          '}',
           wcoWidth > 0 ? [
             '[class*="@container/titlebar"],',
             '[data-aux-pane-focus-scope="true"] > div[data-active-tab-id],',
@@ -5553,10 +5585,14 @@
     syncWindowControlsOverlay();
     const titlebar = findHostTitlebar();
     if (titlebar) {
-      // 自愈保护：若主对话区（div.flex[style*="min-width"]）的 inline flex-grow 被意外清空，立即恢复为 1，绝不覆写其他分栏属性
+      // 自愈保护：若主对话区（div.flex[style*="min-width"]）的 inline flex-grow 被意外清空，立即恢复为 1；跳过被最大化侧面板覆盖的底层面板
       try {
         const convPane = titlebar.closest?.('div.flex[style*="min-width"]');
-        if (convPane?.style && (!convPane.style.flexGrow || convPane.style.flexGrow === '0')) {
+        if (
+          convPane?.style &&
+          convPane.getAttribute?.('data-split-overlaid') !== 'true' &&
+          (!convPane.style.flexGrow || convPane.style.flexGrow === '0')
+        ) {
           convPane.style.flexGrow = '1';
         }
       } catch {}
@@ -8093,6 +8129,9 @@
   let observedQuotaNav = null;
   let show5hQuota = true;
   let quotaDisplayMode = 'used';
+  let quotaCardVisible = true;
+  const mqSettingsBadgeEl = el('model-quota-settings-badge');
+  const mqSettingsToggleBtn = el('btn-toggle-model-quota-card');
   // userMinimized 记住「侧边栏展开时」的用户偏好；侧边栏收起时自动缩为左下角小圆环，重新打开侧边栏后恢复至记忆态
   let userMinimized = false;
   let collapsedTempExpanded = false;
@@ -8142,6 +8181,11 @@
       userMinimized = uiPrefs.quotaMinimized;
       changed = true;
     }
+    if (typeof uiPrefs.quotaCardVisible === 'boolean' && uiPrefs.quotaCardVisible !== quotaCardVisible) {
+      quotaCardVisible = uiPrefs.quotaCardVisible;
+      changed = true;
+      renderModelQuotaSettingsUI();
+    }
     if (uiPrefs.modelShortcuts && typeof uiPrefs.modelShortcuts === 'object') {
       const sanitized = sanitizeModelShortcutsConfig(uiPrefs.modelShortcuts);
       if (JSON.stringify(sanitized) !== JSON.stringify(modelShortcutsConfig)) {
@@ -8159,6 +8203,7 @@
       if (typeof patch.quotaShow5h === 'boolean') localStorage?.setItem('ag_quota_show_5h', patch.quotaShow5h ? '1' : '0');
       if (patch.quotaDisplayMode) localStorage?.setItem('ag_quota_display_mode', patch.quotaDisplayMode);
       if (typeof patch.quotaMinimized === 'boolean') localStorage?.setItem('ag_quota_minimized', patch.quotaMinimized ? '1' : '0');
+      if (typeof patch.quotaCardVisible === 'boolean') localStorage?.setItem('ag_quota_card_visible', patch.quotaCardVisible ? '1' : '0');
       if (patch.modelShortcuts !== undefined) {
         localStorage?.setItem('ag_model_shortcuts_v1', JSON.stringify(patch.modelShortcuts));
       }
@@ -8205,6 +8250,27 @@
     return show5hQuota;
   }
 
+  function renderModelQuotaSettingsUI() {
+    const visible = Boolean(quotaCardVisible);
+    if (mqSettingsToggleBtn) {
+      mqSettingsToggleBtn.setAttribute('aria-checked', String(visible));
+      mqSettingsToggleBtn.setAttribute('data-checked', String(visible));
+    }
+    if (mqSettingsBadgeEl) {
+      mqSettingsBadgeEl.textContent = t(visible ? 'settings.modelQuota.badgeShown' : 'settings.modelQuota.badgeHidden');
+      mqSettingsBadgeEl.className = `key-pill ${visible ? 'pill-muted' : 'pill-ok'}`;
+    }
+  }
+
+  function setModelQuotaCardVisibleState(nextVisible, persist = true) {
+    const target = Boolean(nextVisible);
+    quotaCardVisible = target;
+    if (persist) persistModelQuotaPrefs({ quotaCardVisible: target });
+    renderModelQuotaSettingsUI();
+    renderModelQuota(true);
+    return target;
+  }
+
   // 启动时优先从宿主持久化配置快照恢复（Antigravity 每次重启随机分配 localhost 端口，不能只靠 localStorage）
   (() => {
     const bootUi = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences) || null;
@@ -8222,6 +8288,11 @@
         const savedMin = localStorage?.getItem('ag_quota_minimized');
         if (savedMin === '1' || savedMin === 'true') userMinimized = true;
         else if (savedMin === '0' || savedMin === 'false') userMinimized = false;
+      }
+      if (typeof bootUi?.quotaCardVisible !== 'boolean') {
+        const savedVis = localStorage?.getItem('ag_quota_card_visible');
+        if (savedVis === '0' || savedVis === 'false') quotaCardVisible = false;
+        else if (savedVis === '1' || savedVis === 'true') quotaCardVisible = true;
       }
       if (!bootUi?.modelShortcuts) {
         const savedSc = localStorage?.getItem('ag_model_shortcuts_v1');
@@ -8756,6 +8827,7 @@
   qDom.toggle5hBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); toggleModelQuota5hState(); });
   qDom.minimizeBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); setModelQuotaMinimizedState(true); });
   qDom.dotBtn?.addEventListener('click', (e) => { e?.stopPropagation?.(); setModelQuotaMinimizedState(false); });
+  mqSettingsToggleBtn?.addEventListener('click', () => { setModelQuotaCardVisibleState(!quotaCardVisible); });
 
   const preventFocusSteal = (e) => { e?.preventDefault?.(); };
   qDom.effortPill?.addEventListener('mousedown', preventFocusSteal);
@@ -8902,11 +8974,27 @@
     }
     observeSidebarNavForQuota(nav);
     const navRect = typeof nav.getBoundingClientRect === 'function' ? nav.getBoundingClientRect() : null;
+    const isInConversationList = (node) => Boolean(
+      node?.closest?.('[data-testid="conversation-list-sidebar"]') ||
+      node?.closest?.('[data-testid="conversation-row-sidebar"]')
+    );
+    const navBottom = navRect
+      ? (Number.isFinite(navRect.bottom) ? navRect.bottom : navRect.top + navRect.height)
+      : Infinity;
     let settingsAnchor = null;
     if (typeof nav.querySelectorAll === 'function') {
+      for (const exact of nav.querySelectorAll('[data-testid="settings-button"]')) {
+        if (!exact || quotaHost.contains?.(exact) || isInConversationList(exact)) continue;
+        const r = typeof exact.getBoundingClientRect === 'function' ? exact.getBoundingClientRect() : null;
+        if (r && r.width === 0 && r.height === 0) continue;
+        settingsAnchor = exact;
+        break;
+      }
+    }
+    if (!settingsAnchor && typeof nav.querySelectorAll === 'function') {
       let bestTop = -1;
       for (const item of nav.querySelectorAll('button, a, [role="button"]')) {
-        if (!item || quotaHost.contains?.(item)) continue;
+        if (!item || quotaHost.contains?.(item) || isInConversationList(item)) continue;
         const label = String(item.getAttribute?.('aria-label') || item.getAttribute?.('title') || item.textContent || '').trim();
         const testId = String(item.getAttribute?.('data-testid') || '');
         const href = String(item.getAttribute?.('href') || '');
@@ -8914,7 +9002,7 @@
         const r = typeof item.getBoundingClientRect === 'function' ? item.getBoundingClientRect() : null;
         if (r && r.width === 0 && r.height === 0) continue;
         const topVal = r ? r.top : 1;
-        if ((!navRect || !r || r.top >= navRect.top + navRect.height * 0.45) && topVal >= bestTop) {
+        if ((!navRect || !r || (r.top >= navRect.top + navRect.height * 0.45 && r.top < navBottom)) && topVal >= bestTop) {
           bestTop = topVal;
           settingsAnchor = item;
         }
@@ -9156,6 +9244,17 @@
 
   function renderModelQuota(force = false) {
     if (!qDom.card || state.disposed) return;
+    if (!quotaCardVisible) {
+      const wasVisible = !quotaHost.hidden;
+      quotaHost.hidden = true;
+      lastQuotaRenderSig = '';
+      if (wasVisible) {
+        if (shortcutsPopoverOpen) closeModelShortcutsPopover();
+        if (typeof closeAccountsPopover === 'function') closeAccountsPopover();
+      }
+      if (typeof syncQuotaCardAccountsButton === 'function') syncQuotaCardAccountsButton();
+      return;
+    }
 
     const configs = (Array.isArray(state.modelQuotaConfigs) && state.modelQuotaConfigs.length)
       ? state.modelQuotaConfigs
@@ -9418,6 +9517,7 @@
     const info = lastRenderedEffortState || inspectHostModelSwitcherState();
     return {
       hidden: quotaHost.hidden,
+      enabled: quotaCardVisible,
       dock: quotaHost.getAttribute('data-dock'),
       minimized: quotaHost.getAttribute('data-minimized') === 'true',
       dotVisible: !qDom.dotBtn?.hidden,
@@ -17377,6 +17477,7 @@
     try { if (typeof syncCodeBlockRunButtons === 'function') syncCodeBlockRunButtons(); } catch {}
     try { if (typeof syncModelVisibilityPanels === 'function') syncModelVisibilityPanels(); } catch {}
     try { if (typeof renderConvActionSettingsUI === 'function') renderConvActionSettingsUI(); } catch {}
+    try { if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI(); } catch {}
     try { if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI(); } catch {}
     try { if (typeof renderQuotaCycleCard === 'function') renderQuotaCycleCard(); } catch {}
     try {
@@ -17454,14 +17555,18 @@
     });
   }
 
-  // 模块 2: 客户端界面汉化 (AntigravityChinese)
+  // 模块 2: 客户端界面汉化 (官方语言包)
   // -------------------------------------------------------------
+  const clientLangCard = el('client-lang-card');
   const btnToggleChinese = el('btn-toggle-chinese');
   const chineseDrawerBody = el('chinese-drawer-body');
   const chineseDrawerArrow = el('chinese-drawer-arrow');
   const chineseBadge = el('chinese-badge');
   const chineseStatusDesc = el('chinese-status-desc');
   const btnToggleChineseModule = el('btn-toggle-chinese-module');
+  if (clientLangCard && typeof getRemoteSshMeta === 'function') {
+    clientLangCard.hidden = Boolean(getRemoteSshMeta());
+  }
 
   let isChineseExpanded = false;
   let currentChineseEnabled = false;
@@ -17508,6 +17613,9 @@
   }
 
   async function refreshModulesDisplay() {
+    if (clientLangCard && typeof getRemoteSshMeta === 'function') {
+      clientLangCard.hidden = Boolean(getRemoteSshMeta());
+    }
     try {
       const res = await invokeModulesApi('status');
       if (!res || !res.ok || !res.data) {
@@ -17528,10 +17636,11 @@
       currentChineseEnabled = Boolean(cfg.modules?.chinese?.enabled);
       // 判定宿主界面是否已翻译：定向检查系统导航、活动栏、菜单及操作按钮等固有系统壳层（排除用户消息内容区域）
       const isDomTranslated = (() => {
-        if (typeof window.__AGY_I18N_DATA__ !== 'undefined' || typeof window.__AGY_TRANSLATE_EL__ !== 'undefined') {
-          return true;
-        }
         try {
+          const docLang = String(document.documentElement?.lang || '').trim().toLowerCase();
+          if (docLang === 'zh' || docLang.startsWith('zh-')) {
+            return true;
+          }
           const systemContainers = document.querySelectorAll(
             "div[role='navigation'], nav, header, [role='banner'], aside, [data-testid*='sidebar'], [data-testid*='navigation'], [class*='@container/titlebar'], .monaco-workbench, .activitybar"
           );
@@ -18599,6 +18708,7 @@
     { cardId: 'accounts-settings-card', toggleId: 'btn-collapse-accounts-settings', bodyId: 'accounts-settings-body' },
     { cardId: 'hakimi-icon-card', toggleId: 'btn-collapse-hakimi-icon', bodyId: 'hakimi-icon-body' },
     { cardId: 'conv-actions-card', toggleId: 'btn-collapse-conv-actions', bodyId: 'conv-actions-body' },
+    { cardId: 'model-quota-settings-card', toggleId: 'btn-collapse-model-quota-settings', bodyId: 'model-quota-settings-body' },
     { cardId: 'quota-share-settings-card', toggleId: 'btn-collapse-quota-share', bodyId: 'quota-share-settings-body' },
   ];
 
@@ -19492,6 +19602,7 @@
             ...(settingsRes.uiPreferences || {}),
             quotaShow5h: show5hQuota,
             quotaMinimized: userMinimized,
+            quotaCardVisible,
             quotaDisplayMode,
             hiddenModels: typeof getHiddenModelsList === 'function' ? getHiddenModelsList() : [],
             ...(typeof getConvActionPrefs === 'function' ? getConvActionPrefs() : {}),
@@ -21232,6 +21343,7 @@
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();
+  if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI();
   if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI();
   tick();
 })();

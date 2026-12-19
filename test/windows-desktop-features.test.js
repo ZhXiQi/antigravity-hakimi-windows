@@ -67,6 +67,7 @@ test('Windows Credential Manager multi-account switcher saves, blocks mismatch, 
     // Mismatch protection: UI says bob while active credential is alice
     const mismatch = switcher.saveCurrentAccount({
       stateDir,
+      homeDir: tmpDir,
       adapter,
       currentEmail: 'bob@example.com',
     });
@@ -76,6 +77,7 @@ test('Windows Credential Manager multi-account switcher saves, blocks mismatch, 
     // Save account A
     const savedA = switcher.saveCurrentAccount({
       stateDir,
+      homeDir: tmpDir,
       adapter,
       currentEmail: 'alice@example.com',
       label: 'Alice Work',
@@ -93,6 +95,7 @@ test('Windows Credential Manager multi-account switcher saves, blocks mismatch, 
     adapter.writeGenericPassword('gemini', 'antigravity', secretB);
     const savedB = switcher.saveCurrentAccount({
       stateDir,
+      homeDir: tmpDir,
       adapter,
       currentEmail: 'bob@example.com',
       label: 'Bob Personal',
@@ -131,6 +134,44 @@ test('Windows Credential Manager multi-account switcher saves, blocks mismatch, 
     const storageAfter = JSON.parse(fs.readFileSync(path.join(userDataDir, 'app_storage.json'), 'utf8'));
     assert.equal(storageAfter['agy.onboarding.lastLoginUsername'], 'alice@example.com');
     assert.equal(storageAfter['enable-wcv-three-layer-stack'], undefined);
+
+    // 2.40+ antigravity-unified dual-slot support
+    const geminiDir = path.join(tmpDir, '.gemini');
+    fs.mkdirSync(geminiDir, { recursive: true });
+    fs.writeFileSync(path.join(geminiDir, coldHelper.UNIFIED_SESSION_FLAG_FILE_NAME), '', 'utf8');
+    const unifiedSecret = JSON.stringify({ email: 'uni@example.com', token: 'tok-uni', unified: true });
+    adapter.writeGenericPassword('gemini', 'antigravity-unified', unifiedSecret);
+
+    const savedUni = switcher.saveCurrentAccount({
+      stateDir,
+      adapter,
+      geminiDir,
+      currentEmail: 'uni@example.com',
+      label: 'Unified Account',
+    });
+    assert.equal(savedUni.ok, true);
+    assert.equal(savedUni.profile.tokenSlot, 'unified');
+    assert.equal(savedUni.status.activeTokenSlot, 'unified');
+    assert.equal(savedUni.status.activeEmail, 'uni@example.com');
+
+    // Cold switch from unified back to legacy clears unified flag and writes legacy slot
+    const backToLegacy = switcher.startColdSwitchAccount({
+      stateDir,
+      adapter,
+      geminiDir,
+      profileId: savedA.profile.id,
+      targetAppDir: appDir,
+      userDataDir,
+      agDir,
+      homeDir: tmpDir,
+      detectAgyPids: () => [],
+      inlineForTest: true,
+      skipWait: true,
+      skipRelaunch: true,
+    });
+    assert.equal(backToLegacy.ok, true);
+    assert.equal(fs.existsSync(path.join(geminiDir, coldHelper.UNIFIED_SESSION_FLAG_FILE_NAME)), false);
+    assert.equal(adapter.readGenericPassword('gemini', 'antigravity'), secretA);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

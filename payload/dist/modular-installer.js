@@ -149,90 +149,6 @@ function generateMarkdownPreloadCode() {
 ${TAGS.MARKDOWN_PRELOAD_END}\n`;
 }
 
-function generateChinesePreloadCode(_dictContent, runtimeContent) {
-  return `\n${TAGS.CHINESE_START}
-(function() {
-  try {
-    var _i18nConfig = { enabled: true, language: 'zh-CN' };
-    try {
-      if (typeof electron_1 !== 'undefined' && electron_1.ipcRenderer && typeof electron_1.ipcRenderer.sendSync === 'function') {
-        var _syncCfg = electron_1.ipcRenderer.sendSync('context-meter:get-chinese-config-sync');
-        if (_syncCfg && typeof _syncCfg === 'object') {
-          _i18nConfig.enabled = _syncCfg.enabled !== false && _syncCfg.language !== 'en';
-          _i18nConfig.language = _syncCfg.language || (_i18nConfig.enabled ? 'zh-CN' : 'en');
-        }
-      }
-    } catch(ipcErr) {}
-    var _fs = typeof require === 'function' ? (function() { try { return require('fs'); } catch(e) { return null; } })() : null;
-    var _path = typeof require === 'function' ? (function() { try { return require('path'); } catch(e) { return null; } })() : null;
-    var _os = typeof require === 'function' ? (function() { try { return require('os'); } catch(e) { return null; } })() : null;
-    if (_fs && _path && _os) {
-      var _overrideDir = (typeof process !== 'undefined' && process.env && (process.env.AG_METER_STATE_DIR || process.env.HAKIMI_STATE_DIR || process.env.ANTIGRAVITY_METER_STATE_DIR)) || null;
-      var _localApp = typeof process !== 'undefined' && process.platform === 'win32'
-        ? (process.env.LOCALAPPDATA || _path.join(_os.homedir(), 'AppData', 'Local'))
-        : (typeof process !== 'undefined' && process.platform === 'darwin'
-          ? _path.join(_os.homedir(), 'Library', 'Application Support')
-          : _path.join(_os.homedir(), '.local', 'state'));
-      var _stateDir = _overrideDir || _path.join(_localApp, 'AntigravityContextMeter');
-      var _cfgP = _path.join(_stateDir, 'modules.json');
-      if (_fs.existsSync(_cfgP)) {
-        try {
-          var _c = JSON.parse(_fs.readFileSync(_cfgP, 'utf8'));
-          var _ch = _c && _c.modules && _c.modules.chinese ? _c.modules.chinese : null;
-          if (_ch) {
-            _i18nConfig.enabled = _ch.enabled !== false && _ch.language !== 'en';
-            _i18nConfig.language = _ch.language || (_i18nConfig.enabled ? 'zh-CN' : 'en');
-            if (_c && _c.modules && _c.modules.chinese && _c.modules.chinese.enabled === false) {
-              return;
-            }
-          }
-        } catch(e) {}
-      }
-    }
-    if (_i18nConfig.enabled === false || _i18nConfig.language === 'en') {
-      return;
-    }
-
-    var _dictData = null;
-    try {
-      if (typeof electron_1 !== 'undefined' && electron_1.ipcRenderer && typeof electron_1.ipcRenderer.sendSync === 'function') {
-        var _ipcDict = electron_1.ipcRenderer.sendSync('context-meter:get-i18n-dict-sync');
-        if (_ipcDict && typeof _ipcDict === 'object') {
-          _dictData = _ipcDict;
-        } else if (typeof _ipcDict === 'string' && _ipcDict.length > 2) {
-          _dictData = JSON.parse(_ipcDict);
-        }
-      }
-    } catch(dictIpcErr) {}
-    if (!_dictData && _fs && _path && typeof __dirname === 'string') {
-      try {
-        var _extDictPath = _path.join(__dirname, 'i18n', 'zh-CN.json');
-        if (_fs.existsSync(_extDictPath)) {
-          _dictData = JSON.parse(_fs.readFileSync(_extDictPath, 'utf8'));
-        }
-      } catch(dictFsErr) {}
-    }
-    if (!_dictData || typeof _dictData !== 'object') {
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      window.__AGY_I18N_CONFIG__ = _i18nConfig;
-      window.__AGY_I18N_DATA__ = _dictData;
-    }
-    if (typeof globalThis !== 'undefined') {
-      globalThis.__AGY_I18N_CONFIG__ = _i18nConfig;
-      globalThis.__AGY_I18N_DATA__ = _dictData;
-    }
-    ${runtimeContent}
-  } catch(e) {
-    if (typeof console !== 'undefined' && console.warn) {
-      console.warn('[AGY-i18n] Runtime Injection Error:', e);
-    }
-  }
-})();
-${TAGS.CHINESE_END}\n`;
-}
-
 function cleanUtilsSource(source) {
   if (!source || typeof source !== 'string') return source;
   let code = source;
@@ -469,7 +385,6 @@ module.exports = {
   generateMeterPreloadCode,
   buildMarkdownMainWorldPatchScript,
   generateMarkdownPreloadCode,
-  generateChinesePreloadCode,
   generateUpdaterWrapperSource,
   isUpdaterWrappedSource,
   cleanMainNetworkSource,
