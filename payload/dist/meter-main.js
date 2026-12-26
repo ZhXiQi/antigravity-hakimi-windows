@@ -832,6 +832,8 @@ function registerIpcOnce() {
   ipcMain.handle('context-meter:quota-cycle-save-config', (event, payload) => handleQuotaCycleSaveConfig(event, payload));
   ipcMain.handle('context-meter:quota-cycle-reset', (event, payload) => handleQuotaCycleReset(event, payload));
   ipcMain.handle('context-meter:quota-cycle-calibrate', (event, payload) => handleQuotaCycleCalibrate(event, payload));
+  ipcMain.handle('context-meter:deep-link-pending', (event) => handleDeepLinkPending(event));
+  ipcMain.handle('context-meter:deep-link-ack', (event, seq) => handleDeepLinkAck(event, seq));
 }
 
 function getWindowWebContents(win) {
@@ -1088,6 +1090,13 @@ exports.installContextMeter = function (win) {
   const bindToWc = (wc) => {
     if (!wc || boundWebContents.has(wc)) return;
     boundWebContents.add(wc);
+    try {
+      const { Menu } = require('electron');
+      require('./hakimi-native-edit').installHubNativeEdit(win, wc, {
+        Menu,
+        isRemoteWindow: () => Boolean(getRemoteBackendForWindow(win) || getRemoteBackendForSender(wc)),
+      });
+    } catch {}
     if (shouldConfigureWindowProxySession(win, wc)) {
       Promise.resolve(require('./hakimi-network').configureProxySession(wc.session)).catch(() => {});
       try { configureOfficialLocaleSession(wc.session); } catch {}
@@ -2188,6 +2197,29 @@ async function handleTokenHistory(event, force, deps = {}) {
   }
 }
 
+function assertLocalDeepLinkSender(event, deps = {}) {
+  const checkSender = typeof deps.isLocalMainFrameSender === 'function'
+    ? deps.isLocalMainFrameSender
+    : isLocalMainFrameSender;
+  if (!checkSender(event)) throw new Error('仅允许本机主聊天窗口');
+  const getRemote = typeof deps.getRemoteBackendForSender === 'function'
+    ? deps.getRemoteBackendForSender
+    : getRemoteBackendForSender;
+  return !getRemote(event?.sender);
+}
+
+async function handleDeepLinkPending(event, deps = {}) {
+  if (!assertLocalDeepLinkSender(event, deps)) return null;
+  const deepLink = deps.deepLink || require('./hakimi-deep-link');
+  return deepLink.getPendingConversationDeepLink();
+}
+
+async function handleDeepLinkAck(event, seq, deps = {}) {
+  if (!assertLocalDeepLinkSender(event, deps)) return { ok: false };
+  const deepLink = deps.deepLink || require('./hakimi-deep-link');
+  return { ok: Boolean(deepLink.ackConversationDeepLink(seq)) };
+}
+
 exports.handleRecordCalls = handleRecordCalls;
 exports.handleSessionMetadata = handleSessionMetadata;
 exports.handleTokenHistory = handleTokenHistory;
@@ -2211,6 +2243,8 @@ exports.handleFileCopy = handleFileCopy;
 exports.handleQuotaCycleSaveConfig = handleQuotaCycleSaveConfig;
 exports.handleQuotaCycleReset = handleQuotaCycleReset;
 exports.handleQuotaCycleCalibrate = handleQuotaCycleCalibrate;
+exports.handleDeepLinkPending = handleDeepLinkPending;
+exports.handleDeepLinkAck = handleDeepLinkAck;
 exports.setAppQuitting = setAppQuitting;
 exports.getAppQuitting = getAppQuitting;
 exports.shouldInterceptWindowClose = shouldInterceptWindowClose;

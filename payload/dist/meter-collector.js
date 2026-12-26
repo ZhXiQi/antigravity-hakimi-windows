@@ -1953,6 +1953,45 @@ function discoverT3AntigravityAcpDirs(t3HomeDir) {
   return dirs;
 }
 
+function resolveDefaultOrcaAgySessionsDir(home, platform = process.platform, env = process.env) {
+  if (env && typeof env.ORCA_AGY_SESSIONS_DIR === 'string' && env.ORCA_AGY_SESSIONS_DIR.trim()) {
+    return env.ORCA_AGY_SESSIONS_DIR.trim();
+  }
+  if (!home || typeof home !== 'string') return null;
+  if (platform === 'darwin') {
+    return path.join(home, 'Library', 'Application Support', 'orca', 'agy-sessions');
+  }
+  if (platform === 'win32') {
+    const appData = (env && env.APPDATA) || path.join(home, 'AppData', 'Roaming');
+    return path.join(appData, 'orca', 'agy-sessions');
+  }
+  const configHome = (env && env.XDG_CONFIG_HOME) || path.join(home, '.config');
+  return path.join(configHome, 'orca', 'agy-sessions');
+}
+
+function discoverOrcaAgySessionDirs(orcaSessionsDir) {
+  if (!orcaSessionsDir || typeof orcaSessionsDir !== 'string') return [];
+  if (!fs.existsSync(orcaSessionsDir)) return [];
+  const dirs = [];
+  try {
+    for (const entry of fs.readdirSync(orcaSessionsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      const sessionDir = path.join(orcaSessionsDir, entry.name);
+      try {
+        if (!fs.statSync(sessionDir).isDirectory()) continue;
+        const brainDir = path.join(sessionDir, 'brain');
+        const convDir = path.join(sessionDir, 'conversations');
+        const hasBrain = fs.existsSync(brainDir) && fs.statSync(brainDir).isDirectory();
+        const hasConv = fs.existsSync(convDir) && fs.statSync(convDir).isDirectory();
+        if (hasBrain || hasConv) {
+          dirs.push(sessionDir);
+        }
+      } catch {}
+    }
+  } catch {}
+  return dirs;
+}
+
 function collectLocalCliDataDirs(home, agDir, agCliDir, options = {}) {
   const candidates = [];
   if (agCliDir) candidates.push(agCliDir);
@@ -1966,6 +2005,17 @@ function collectLocalCliDataDirs(home, agDir, agCliDir, options = {}) {
   if (t3HomeDir) {
     candidates.push(...discoverT3AntigravityAcpDirs(t3HomeDir));
   }
+
+  let orcaSessionsDir = null;
+  if (options.orcaSessionsDir !== undefined) {
+    orcaSessionsDir = options.orcaSessionsDir;
+  } else if (!options.agDir && !options.agCliDir) {
+    orcaSessionsDir = resolveDefaultOrcaAgySessionsDir(home, options.platform, options.env);
+  }
+  if (orcaSessionsDir) {
+    candidates.push(...discoverOrcaAgySessionDirs(orcaSessionsDir));
+  }
+
   if (Array.isArray(options.extraCliDirs)) {
     for (const d of options.extraCliDirs) {
       if (typeof d === 'string' && d.trim()) candidates.push(d.trim());
@@ -3062,6 +3112,8 @@ module.exports = {
   mergeModelCapabilitiesIntoConfigs,
   fetchUserStatusFromHost,
   discoverT3AntigravityAcpDirs,
+  resolveDefaultOrcaAgySessionsDir,
+  discoverOrcaAgySessionDirs,
   collectTokenHistory,
   collectTokenHistoryAsync,
   TOKEN_HISTORY_CACHE_TTL_MS,

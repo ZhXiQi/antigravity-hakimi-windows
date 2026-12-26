@@ -2145,6 +2145,15 @@
                 <span class="ctx-switch-thumb"></span>
               </button>
             </label>
+            <label class="ctx-toggle-row" for="btn-toggle-restore-local-tabs" id="window-tabs-restore-local-row" hidden>
+              <span class="ctx-toggle-row-text">
+                <span class="ctx-toggle-row-title" data-i18n="windowTabs.restoreLocalTabs">重启/热升级后恢复本地标签页</span>
+                <span class="ctx-toggle-row-sub" data-i18n="windowTabs.restoreLocalTabsSub">自动记录并还原各本地标签页打开的会话路由与激活标签（仅「本地 + SSH」模式生效）</span>
+              </span>
+              <button id="btn-toggle-restore-local-tabs" class="ctx-switch" type="button" role="switch" aria-checked="true" data-checked="true" aria-label="重启/热升级后恢复本地标签页" data-i18n-aria="windowTabs.restoreLocalTabs" disabled>
+                <span class="ctx-switch-thumb"></span>
+              </button>
+            </label>
             <div id="window-tabs-status-note" class="ctx-client-lang-note" role="status">—</div>
             <div class="ctx-settings-card-actions">
               <button id="btn-window-tabs-restart" class="unlock-btn unlock-btn-secondary" type="button" hidden data-i18n="network.restart">立即重启</button>
@@ -3262,6 +3271,8 @@
     'windowTabs.statusUnpatched': { 'zh-CN': '主程序窗口标签页钩子尚未注入，请重新构建 哈基米 (Windows) 后生效。', 'zh-TW': '主程式視窗分頁鉤子尚未注入，請重新建置 哈基米 (Windows) 後生效。', en: 'Main-process window-tabs hook is not installed; rebuild 哈基米 (Windows) to activate.' },
     'windowTabs.alwaysShowTabBar': { 'zh-CN': '单窗口常驻显示标签栏', 'zh-TW': '單視窗常駐顯示分頁列', en: 'Always show tab bar in single window' },
     'windowTabs.alwaysShowTabBarSub': { 'zh-CN': '无需先连接 SSH，打开即可点击标签栏右侧「+」新建本地标签页（即时生效）', 'zh-TW': '無需先連線 SSH，開啟即可點擊分頁列右側「+」新建本機分頁（即時生效）', en: 'Shows the native tab bar with the "+" button even with one tab so you can open new local tabs without SSH (applies immediately)' },
+    'windowTabs.restoreLocalTabs': { 'zh-CN': '重启/热升级后恢复本地标签页', 'zh-TW': '重啟/熱升級後恢復本機分頁', en: 'Restore local tabs on restart/upgrade' },
+    'windowTabs.restoreLocalTabsSub': { 'zh-CN': '自动记录并还原各本地标签页打开的会话路由与激活标签（仅「本地 + SSH」模式生效）', 'zh-TW': '自動記錄並還原各本機分頁開啟的對話路由與作用中分頁（僅「本機 + SSH」模式生效）', en: 'Remembers open local tab routes and active tab across restarts and in-app upgrades (Local + SSH mode only)' },
 
     // 齿轮设置页
     'settings.back': { 'zh-CN': '‹ 返回', 'zh-TW': '‹ 返回', en: '‹ Back' },
@@ -5259,6 +5270,38 @@
     window.addEventListener?.('mouseup', onPointerUp);
   } catch {}
 
+
+  let nativeEditContextMenuHandler = null;
+
+  function isComposerEditable(node) {
+    const el = node instanceof Element ? node : node?.parentElement;
+    return Boolean(el?.closest?.('[data-lexical-editor="true"][contenteditable="true"]'));
+  }
+
+  function isMacRemoteSshNativeEditContext() {
+    const isMac = typeof navigator !== 'undefined' && /mac/i.test(String(navigator.platform || ''));
+    const isRemote = typeof getRemoteSshMeta === 'function' && Boolean(getRemoteSshMeta());
+    return isMac && isRemote;
+  }
+
+  function initNativeEditContextMenu() {
+    if (nativeEditContextMenuHandler) return;
+    if (!isMacRemoteSshNativeEditContext()) return;
+    nativeEditContextMenuHandler = (event) => {
+      if (!event?.isTrusted || event.defaultPrevented || !isComposerEditable(event.target)) return;
+      // Leave Chromium's native context-menu event intact for the main process.
+      // Stop the toolkit's web menu, whose Paste action calls navigator.clipboard
+      // and is intentionally denied in Remote SSH windows.
+      event.stopImmediatePropagation?.();
+    };
+    window.addEventListener?.('contextmenu', nativeEditContextMenuHandler, true);
+  }
+
+  function disposeNativeEditContextMenu() {
+    if (!nativeEditContextMenuHandler) return;
+    window.removeEventListener?.('contextmenu', nativeEditContextMenuHandler, true);
+    nativeEditContextMenuHandler = null;
+  }
 
   // =========================================================================
   // 模块 2: 宿主布局挂载、右上角原生窗口控制区预留、渐进式宽度收缩与悬浮层定位
@@ -14978,10 +15021,11 @@
     return cur;
   }
 
-  function collectSideQuestionGraph(st) {
+  function collectSideQuestionGraph(st, options = {}) {
     const sqToParent = new Map();
     const parentToSqs = new Map();
     if (!st || typeof st !== 'object') return { sqToParent, parentToSqs };
+    const includeArchived = Boolean(options?.includeArchived);
 
     const summaries = st.trajectorySummaries?.summaries || {};
     const extSummaries = st.trajectorySummaries?.externalSummaries || {};
@@ -14992,7 +15036,7 @@
       const rootParentId = resolveRootParentId(st, ownerId);
       if (!rootParentId) return;
       const rootSum = getSummary(rootParentId);
-      if (rootSum?.annotations?.archived === true) return;
+      if (!includeArchived && rootSum?.annotations?.archived === true) return;
       const existing = sqToParent.get(sqId);
       const cleanTitle = (typeof title === 'string' && title.trim()) || existing?.title || '';
       sqToParent.set(sqId, {
@@ -15955,6 +15999,308 @@
       passiveSqId: sqTracker.passiveWatch?.sqId || null,
       unread
     };
+  }
+
+  // =========================================================================
+  // 会话与 Side Question 直达深链导航模块
+  // - 主会话：antigravity://c/<uuid> | antigravity://conversation/<uuid>
+  // - Side Question：支持直接传 <sqUuid> 自动解析父会话，或显式传
+  //   ?sideQuestion=<sqUuid> / ?tab=side_question__<sqUuid>
+  // =========================================================================
+  const DEEP_LINK_UUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+  const DEEP_LINK_BOOTSTRAP_HASH_RE = /(?:^|[#&])t=[^&]+/;
+  const DEEP_LINK_SQ_TAB_PREFIX = typeof SQ_TAB_PREFIX === 'string' ? SQ_TAB_PREFIX : 'side_question__';
+  const DEEP_LINK_RETRY_MS = 80;
+  const DEEP_LINK_FALLBACK_WAIT_MS = 1500;
+  const DEEP_LINK_SUMMARIES_WAIT_MS = 3000;
+  const DEEP_LINK_MAX_WAIT_MS = 25000;
+
+  const deepLinkState = {
+    unsub: null,
+    timer: null,
+    lastHandledSeq: 0,
+    activeRunId: 0
+  };
+
+  function isRouterPushStateWrapped() {
+    try {
+      if (typeof history === 'undefined' || typeof history?.pushState !== 'function') return false;
+      const protoPush = globalThis.History?.prototype?.pushState;
+      if (typeof protoPush === 'function') {
+        return history.pushState !== protoPush;
+      }
+      return Object.prototype.hasOwnProperty.call(history, 'pushState');
+    } catch {
+      return false;
+    }
+  }
+
+  function isHubDomMountedForDeepLink() {
+    try {
+      if (typeof document === 'undefined') return false;
+      const root = document.getElementById?.('root');
+      if (root && root.childElementCount > 0) return true;
+      return Boolean(document.querySelector?.('[data-testid="conversation-row-sidebar"], [data-testid="conversation-view"]'));
+    } catch {
+      return false;
+    }
+  }
+
+  function getHostStoreForDeepLink() {
+    try {
+      if (typeof sqTracker !== 'undefined' && sqTracker?.store) return sqTracker.store;
+      if (typeof discoverHostRuntime === 'function') {
+        discoverHostRuntime();
+        if (typeof sqTracker !== 'undefined' && sqTracker?.store) return sqTracker.store;
+      }
+    } catch {}
+    return null;
+  }
+
+  function lookupSideQuestionForDeepLink(st, candidateId) {
+    if (!st || !candidateId || typeof collectSideQuestionGraph !== 'function') return null;
+    try {
+      const { sqToParent } = collectSideQuestionGraph(st, { includeArchived: true });
+      if (!sqToParent || sqToParent.size === 0) return null;
+      const exact = sqToParent.get(candidateId);
+      if (exact) return { sqId: candidateId, ...exact };
+      for (const [sqId, info] of sqToParent.entries()) {
+        if (String(sqId || '').toLowerCase() === candidateId) {
+          return { sqId, ...info };
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  function isSummariesStillLoadingForDeepLink(st) {
+    const ts = st?.trajectorySummaries;
+    if (!ts || typeof ts !== 'object') return false;
+    return ts.hasLoadedInitialSummaries === false || ts.snapshotInFlight === true;
+  }
+
+  function activateSideQuestionInStore(store, { rootParentId, ownerId, sqId, isLegacyOnly }) {
+    if (!store || typeof store.dispatch !== 'function' || !rootParentId || !sqId) return;
+    if (isLegacyOnly) {
+      try {
+        const legacy = store.getState?.()?.sideQuestion?.states?.[ownerId];
+        if (Array.isArray(legacy?.history)) {
+          const idx = legacy.history.findIndex((h) => String(h?.cascadeId || '').toLowerCase() === sqId.toLowerCase());
+          if (idx >= 0) {
+            store.dispatch({
+              type: 'sideQuestion/setSideQuestionIndex',
+              payload: { conversationId: ownerId, index: idx }
+            });
+          }
+        }
+      } catch {}
+      try {
+        store.dispatch({ type: 'sideQuestion/restoreSideQuestion', payload: ownerId });
+      } catch {}
+      return;
+    }
+    const panelScope = { kind: 'cascadeId', cascadeId: rootParentId };
+    const tabId = `${DEEP_LINK_SQ_TAB_PREFIX}${sqId}`;
+    try {
+      store.dispatch({
+        type: 'sidePanelV2/setContent',
+        payload: {
+          panelScope,
+          content: {
+            type: 'sideQuestionView',
+            sideQuestionView: { cascadeId: sqId, parentCascadeId: ownerId || rootParentId }
+          },
+          tabId
+        }
+      });
+    } catch {}
+    try {
+      store.dispatch({
+        type: 'sidePanel/setSidePanelOpen',
+        payload: { panelScope, isOpen: true, dismissTransientCollapse: true }
+      });
+    } catch {}
+  }
+
+  function navigateHubUrlForDeepLink(targetPath, targetSearch = '', fallbackRowId = '') {
+    const fullTarget = `${targetPath}${targetSearch}`;
+    if (location.pathname === targetPath && (location.search || '') === targetSearch) {
+      return 'already_open';
+    }
+    if (isRouterPushStateWrapped()) {
+      const prevIdx = Number(history.state?.__TSR_index);
+      const nextIdx = Number.isFinite(prevIdx) ? prevIdx + 1 : 1;
+      const key = Math.random().toString(36).slice(2, 10) || String(Date.now());
+      history.pushState({ __TSR_index: nextIdx, key, __TSR_key: key }, '', fullTarget);
+      try { if (typeof tick === 'function') tick(); } catch {}
+      return 'push_state';
+    }
+    if (!targetSearch && fallbackRowId) {
+      try {
+        const rows = document.querySelectorAll?.('[data-testid="conversation-row-sidebar"][data-cascade-id]') || [];
+        for (const row of rows) {
+          if (String(row.getAttribute?.('data-cascade-id') || '').toLowerCase() === fallbackRowId) {
+            const target = row.querySelector?.('a[href]') || row.querySelector?.('a') || row;
+            if (target && typeof target.click === 'function') {
+              target.click();
+              return 'sidebar_click';
+            }
+          }
+        }
+      } catch {}
+    }
+    try {
+      if (typeof location.assign === 'function') {
+        location.assign(fullTarget);
+        return 'location_assign';
+      }
+    } catch {}
+    return 'noop';
+  }
+
+  function navigateToConversationDeepLink(cascadeId, explicitSideQuestionId = '', store = null) {
+    const st = store?.getState?.();
+    let sqMeta = null;
+
+    if (explicitSideQuestionId) {
+      const found = lookupSideQuestionForDeepLink(st, explicitSideQuestionId);
+      const rootParentId = found?.rootParentId ||
+        (st && typeof resolveRootParentId === 'function' ? resolveRootParentId(st, cascadeId) : '') ||
+        cascadeId;
+      sqMeta = {
+        sqId: found?.sqId || explicitSideQuestionId,
+        ownerId: found?.parentId || cascadeId,
+        rootParentId,
+        isLegacyOnly: Boolean(found?.isLegacyOnly)
+      };
+    } else if (st) {
+      const found = lookupSideQuestionForDeepLink(st, cascadeId);
+      if (found) {
+        sqMeta = {
+          sqId: found.sqId,
+          ownerId: found.parentId,
+          rootParentId: found.rootParentId,
+          isLegacyOnly: Boolean(found.isLegacyOnly)
+        };
+      }
+    }
+
+    if (sqMeta) {
+      activateSideQuestionInStore(store, sqMeta);
+      const targetPath = `/c/${encodeURIComponent(sqMeta.rootParentId)}`;
+      const targetSearch = sqMeta.isLegacyOnly
+        ? ''
+        : `?tab=${encodeURIComponent(`${DEEP_LINK_SQ_TAB_PREFIX}${sqMeta.sqId}`)}`;
+      return navigateHubUrlForDeepLink(targetPath, targetSearch, sqMeta.rootParentId);
+    }
+
+    return navigateHubUrlForDeepLink(`/c/${encodeURIComponent(cascadeId)}`, '', cascadeId);
+  }
+
+  function clearDeepLinkTimer() {
+    if (deepLinkState.timer) {
+      clearTimeout(deepLinkState.timer);
+      deepLinkState.timer = null;
+    }
+  }
+
+  function handleConversationDeepLink(payload, opts = {}) {
+    if (state.disposed) return false;
+    const isRemote = typeof getRemoteSshMeta === 'function' && Boolean(getRemoteSshMeta());
+    if (isRemote) return false;
+    const rawId = typeof payload === 'string' ? payload : payload?.cascadeId;
+    const cascadeId = typeof rawId === 'string' ? rawId.trim().toLowerCase() : '';
+    if (!DEEP_LINK_UUID_RE.test(cascadeId)) return false;
+
+    const rawSqId = typeof payload === 'object' && payload ? payload.sideQuestionId : '';
+    const candidateSqId = typeof rawSqId === 'string' ? rawSqId.trim().toLowerCase() : '';
+    const explicitSideQuestionId =
+      DEEP_LINK_UUID_RE.test(candidateSqId) && candidateSqId !== cascadeId ? candidateSqId : '';
+
+    const seq = Number.isInteger(Number(payload?.seq)) && Number(payload?.seq) > 0 ? Number(payload.seq) : 0;
+    if (seq > 0 && seq <= deepLinkState.lastHandledSeq) return false;
+
+    clearDeepLinkTimer();
+    const runId = ++deepLinkState.activeRunId;
+    const startedAt = Date.now();
+    const retryMs = Number.isFinite(Number(opts.retryMs)) ? Number(opts.retryMs) : DEEP_LINK_RETRY_MS;
+    const fallbackWaitMs = Number.isFinite(Number(opts.fallbackWaitMs)) ? Number(opts.fallbackWaitMs) : DEEP_LINK_FALLBACK_WAIT_MS;
+    const summariesWaitMs = Number.isFinite(Number(opts.summariesWaitMs)) ? Number(opts.summariesWaitMs) : DEEP_LINK_SUMMARIES_WAIT_MS;
+    const maxWaitMs = Number.isFinite(Number(opts.maxWaitMs)) ? Number(opts.maxWaitMs) : DEEP_LINK_MAX_WAIT_MS;
+
+    const attempt = () => {
+      if (state.disposed || deepLinkState.activeRunId !== runId) {
+        clearDeepLinkTimer();
+        return;
+      }
+      const hasBootstrapHash = DEEP_LINK_BOOTSTRAP_HASH_RE.test(String(location.hash || ''));
+      const onOnboarding = location.pathname === '/onboarding';
+      const elapsed = Date.now() - startedAt;
+
+      if (!hasBootstrapHash && !onOnboarding) {
+        const domMounted = isHubDomMountedForDeepLink();
+        const routerReady =
+          (isRouterPushStateWrapped() && (explicitSideQuestionId || domMounted || elapsed >= fallbackWaitMs)) ||
+          (elapsed >= fallbackWaitMs && domMounted);
+        if (routerReady) {
+          const store = getHostStoreForDeepLink();
+          const st = store?.getState?.();
+          const waitingForSummaries =
+            !explicitSideQuestionId &&
+            Boolean(st) &&
+            !lookupSideQuestionForDeepLink(st, cascadeId) &&
+            isSummariesStillLoadingForDeepLink(st) &&
+            elapsed < summariesWaitMs;
+
+          if (!waitingForSummaries) {
+            clearDeepLinkTimer();
+            if (seq > 0) deepLinkState.lastHandledSeq = seq;
+            if (seq > 0 && typeof window?.contextMeterAPI?.ackConversationDeepLink === 'function') {
+              void Promise.resolve(window.contextMeterAPI.ackConversationDeepLink(seq)).catch(() => {});
+            }
+            navigateToConversationDeepLink(cascadeId, explicitSideQuestionId, store);
+            return;
+          }
+        }
+      }
+
+      if (elapsed >= maxWaitMs) {
+        clearDeepLinkTimer();
+        return;
+      }
+      deepLinkState.timer = setTimeout(attempt, retryMs);
+    };
+
+    attempt();
+    return true;
+  }
+
+  function initDeepLinkNavigator() {
+    const isRemote = typeof getRemoteSshMeta === 'function' && Boolean(getRemoteSshMeta());
+    if (isRemote || state.disposed) return;
+    if (typeof window?.contextMeterAPI?.onConversationDeepLink === 'function') {
+      try {
+        deepLinkState.unsub = window.contextMeterAPI.onConversationDeepLink((payload) => {
+          handleConversationDeepLink(payload);
+        });
+      } catch {}
+    }
+    if (typeof window?.contextMeterAPI?.getPendingConversationDeepLink === 'function') {
+      void Promise.resolve(window.contextMeterAPI.getPendingConversationDeepLink())
+        .then((payload) => {
+          if (payload && !state.disposed) handleConversationDeepLink(payload);
+        })
+        .catch(() => {});
+    }
+  }
+
+  function disposeDeepLinkNavigator() {
+    clearDeepLinkTimer();
+    deepLinkState.activeRunId++;
+    try {
+      if (typeof deepLinkState.unsub === 'function') deepLinkState.unsub();
+    } catch {}
+    deepLinkState.unsub = null;
   }
 
 
@@ -17196,6 +17542,8 @@
   const windowTabsRestartBtn = el('btn-window-tabs-restart');
   const windowTabsAlwaysBarRow = el('window-tabs-always-bar-row');
   const windowTabsAlwaysBarToggle = el('btn-toggle-always-show-tab-bar');
+  const windowTabsRestoreLocalRow = el('window-tabs-restore-local-row');
+  const windowTabsRestoreLocalToggle = el('btn-toggle-restore-local-tabs');
   const windowTabsModeBtns = {
     all: el('btn-window-tabs-all'),
     'ssh-only': el('btn-window-tabs-ssh-only'),
@@ -17204,6 +17552,7 @@
   let windowTabsState = {
     mode: 'off',
     alwaysShowTabBar: true,
+    restoreLocalTabs: true,
     supported: false,
     patched: true,
     restartRequired: false,
@@ -17239,6 +17588,16 @@
       windowTabsAlwaysBarToggle.setAttribute('data-checked', String(alwaysShow));
       if (windowTabsAlwaysBarToggle.dataset) windowTabsAlwaysBarToggle.dataset.checked = String(alwaysShow);
       windowTabsAlwaysBarToggle.disabled = windowTabsSaving || windowTabsRestarting || mode === 'off';
+    }
+    if (windowTabsRestoreLocalRow) {
+      windowTabsRestoreLocalRow.hidden = mode !== 'all';
+    }
+    if (windowTabsRestoreLocalToggle) {
+      const restoreLocal = windowTabsState.restoreLocalTabs !== false;
+      windowTabsRestoreLocalToggle.setAttribute('aria-checked', String(restoreLocal));
+      windowTabsRestoreLocalToggle.setAttribute('data-checked', String(restoreLocal));
+      if (windowTabsRestoreLocalToggle.dataset) windowTabsRestoreLocalToggle.dataset.checked = String(restoreLocal);
+      windowTabsRestoreLocalToggle.disabled = windowTabsSaving || windowTabsRestarting || mode !== 'all';
     }
     if (windowTabsRestartBtn) {
       windowTabsRestartBtn.hidden = !pending;
@@ -17297,6 +17656,7 @@
       windowTabsState = {
         mode: res.data.mode || 'off',
         alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
         supported: res.data.supported === true,
         patched: res.data.patched !== false,
         restartRequired: res.data.restartRequired === true,
@@ -17329,6 +17689,7 @@
         windowTabsState = {
           mode: res.data.mode || modeKey,
           alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+          restoreLocalTabs: res.data.restoreLocalTabs !== false,
           supported: res.data.supported === true,
           patched: res.data.patched !== false,
           restartRequired: res.data.restartRequired === true,
@@ -17360,6 +17721,38 @@
       windowTabsState = {
         mode: res.data.mode || windowTabsState.mode,
         alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
+        supported: res.data.supported === true,
+        patched: res.data.patched !== false,
+        restartRequired: res.data.restartRequired === true,
+      };
+    } catch (error) {
+      windowTabsErrorText = error?.message || t('msg.saveFail');
+    } finally {
+      windowTabsSaving = false;
+      renderWindowTabsSettings();
+    }
+  });
+
+  windowTabsRestoreLocalToggle?.addEventListener('click', async () => {
+    if (windowTabsSaving || windowTabsRestarting || !windowTabsLoaded || windowTabsState.mode !== 'all') return;
+    const apiFn = typeof window !== 'undefined' ? window.contextMeterAPI?.windowTabsSettings : null;
+    if (typeof apiFn !== 'function') {
+      windowTabsErrorText = t('msg.noHostBridge');
+      renderWindowTabsSettings();
+      return;
+    }
+    const nextRestore = windowTabsState.restoreLocalTabs === false;
+    windowTabsSaving = true;
+    windowTabsErrorText = '';
+    renderWindowTabsSettings();
+    try {
+      const res = await apiFn({ restoreLocalTabs: nextRestore });
+      if (!res?.ok || !res.data) throw new Error(res?.error || t('msg.saveFail'));
+      windowTabsState = {
+        mode: res.data.mode || windowTabsState.mode,
+        alwaysShowTabBar: res.data.alwaysShowTabBar !== false,
+        restoreLocalTabs: res.data.restoreLocalTabs !== false,
         supported: res.data.supported === true,
         patched: res.data.patched !== false,
         restartRequired: res.data.restartRequired === true,
@@ -21256,6 +21649,7 @@
       syncSideQuestionUnreadDom();
     },
     jumpSideQuestionUnreadForTest: (parentId, sqId) => jumpToUnreadSideQuestion(parentId, null, sqId),
+    handleConversationDeepLinkForTest: (payload, opts) => handleConversationDeepLink(payload, opts),
     refreshSleepBlockerForTest: () => refreshSleepBlockerSettings(),
     refreshWindowTabsForTest: () => refreshWindowTabsSettings(),
     toggleSettingsCardForTest: (cardId, forceExpanded) => toggleSettingsCard(cardId, forceExpanded),
@@ -21321,9 +21715,11 @@
       if (typeof disposeAccountSwitcher === 'function') disposeAccountSwitcher();
       if (typeof disposeCodeBlockRunner === 'function') disposeCodeBlockRunner();
       if (typeof disposeFileContextMenu === 'function') disposeFileContextMenu();
+      if (typeof disposeNativeEditContextMenu === 'function') disposeNativeEditContextMenu();
       if (typeof disposeModelVisibility === 'function') disposeModelVisibility();
       if (typeof disposeConversationActions === 'function') disposeConversationActions();
       if (typeof disposeSideQuestionUnread === 'function') disposeSideQuestionUnread();
+      if (typeof disposeDeepLinkNavigator === 'function') disposeDeepLinkNavigator();
       try { if (typeof unsubscribeHakimiUpgradeChanged === 'function') unsubscribeHakimiUpgradeChanged(); } catch {}
       host.remove();
     }
@@ -21340,9 +21736,11 @@
   render();
   if (typeof initCodeBlockRunner === 'function') initCodeBlockRunner();
   if (typeof initFileContextMenu === 'function') initFileContextMenu();
+  if (typeof initNativeEditContextMenu === 'function') initNativeEditContextMenu();
   if (typeof initModelVisibility === 'function') initModelVisibility();
   if (typeof initConversationActions === 'function') initConversationActions();
   if (typeof initSideQuestionUnread === 'function') initSideQuestionUnread();
+  if (typeof initDeepLinkNavigator === 'function') initDeepLinkNavigator();
   if (typeof renderModelQuotaSettingsUI === 'function') renderModelQuotaSettingsUI();
   if (typeof renderQuotaCycleSettingsUI === 'function') renderQuotaCycleSettingsUI();
   tick();

@@ -32,6 +32,10 @@ const {
   isUpdaterWrappedSource,
   cleanMainNetworkSource,
   injectMainNetworkSource,
+  cleanMainDeepLinkSource,
+  injectMainDeepLinkSource,
+  cleanMainLocalRestoreSource,
+  injectMainLocalRestoreSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,
@@ -60,7 +64,10 @@ const PAYLOAD_FILES = [
   'hakimi-asar-packer.js',
   'hakimi-builder.js',
   'hakimi-codesign.js',
+  'hakimi-deep-link.js',
   'hakimi-icon-manager.js',
+  'hakimi-local-window-restore.js',
+  'hakimi-native-edit.js',
   'hakimi-network.js',
   'hakimi-power-save.js',
   'hakimi-ssd-mitigation.js',
@@ -103,6 +110,22 @@ function replaceUniqueRegex(source, regex, replacer, label) {
     throw new Error(`Expected unique regex anchor for ${label} (matches=${matches ? matches.length : 0})`);
   }
   return source.replace(regex, replacer);
+}
+
+function patchEditMenuShortcuts(source) {
+  const factory = /^function createPageCommandMenuItem\(item, command\) \{[\s\S]*?^\}/m;
+  const editMenu = /^function configureEditMenu\(appMenu\) \{[\s\S]*?^\}/m;
+  const acceleratorProp = '...(item.accelerator ? { accelerator: item.accelerator } : {}),';
+  const editCall = 'return command ? createPageCommandMenuItem(item, command) : item;';
+  if (source.match(factory)?.[0].split(acceleratorProp).length !== 2 ||
+      source.match(editMenu)?.[0].split(editCall).length !== 2) return source;
+
+  return source
+    .replace(factory, (body) => body
+      .replace('(item, command)', '(item, command, accelerator = item.accelerator)')
+      .replace(acceleratorProp, '...(accelerator ? { accelerator } : {}),'))
+    .replace(editMenu, (body) => body.replace(editCall,
+      'return command ? createPageCommandMenuItem(item, command, item.accelerator ?? item.getDefaultRoleAccelerator?.()) : item;'));
 }
 
 function collectAsarEntries(node, prefix = '', dirs = new Set(), files = new Map()) {
@@ -200,17 +223,30 @@ function packHakimiAsar(rawOpts = {}) {
     if (!fs.existsSync(mainPath)) {
       throw new Error(`Extracted ASAR missing main entrypoint: ${pkg.main}`);
     }
-    const relNetworkModule = path
-      .relative(path.dirname(mainPath), path.join(workDir, 'dist', 'hakimi-network'))
-      .split(path.sep)
-      .join('/');
-    const networkModule = relNetworkModule.startsWith('.') ? relNetworkModule : `./${relNetworkModule}`;
+    const resolveMainRel = (name) => {
+      const rel = path.relative(path.dirname(mainPath), path.join(workDir, 'dist', name)).split(path.sep).join('/');
+      return rel.startsWith('.') ? rel : `./${rel}`;
+    };
+    const networkModule = resolveMainRel('hakimi-network');
+    const deepLinkModule = resolveMainRel('hakimi-deep-link');
+    const localRestoreModule = resolveMainRel('hakimi-local-window-restore');
     const rawMain = fs.readFileSync(mainPath, 'utf8');
-    const injectedMain = injectMainNetworkSource(rawMain, networkModule);
+    const injectedMain = injectMainNetworkSource(
+      injectMainDeepLinkSource(
+        injectMainLocalRestoreSource(rawMain, localRestoreModule),
+        deepLinkModule
+      ),
+      networkModule
+    );
     if (!validateSyntax(injectedMain, pkg.main)) {
       throw new Error(`Syntax validation failed for injected ${pkg.main}`);
     }
-    if (!validateSyntax(cleanMainNetworkSource(injectedMain), `${pkg.main} (cleaned)`)) {
+    if (
+      !validateSyntax(
+        cleanMainNetworkSource(cleanMainDeepLinkSource(cleanMainLocalRestoreSource(injectedMain))),
+        `${pkg.main} (cleaned)`
+      )
+    ) {
       throw new Error(`Syntax validation failed for round-trip cleaned ${pkg.main}`);
     }
     fs.writeFileSync(mainPath, injectedMain, 'utf8');
@@ -349,6 +385,16 @@ function packHakimiAsar(rawOpts = {}) {
       }
     }
 
+    // 2.8 Restore native Edit accelerators without changing focus routing
+    const menuPath = path.join(workDir, 'dist', 'menu.js');
+    if (fs.existsSync(menuPath)) {
+      const rawMenu = fs.readFileSync(menuPath, 'utf8');
+      const patchedMenu = patchEditMenuShortcuts(rawMenu);
+      if (patchedMenu !== rawMenu && validateSyntax(patchedMenu, 'dist/menu.js')) {
+        fs.writeFileSync(menuPath, patchedMenu, 'utf8');
+      }
+    }
+
     // 3. Copy payload files into workDir/dist
     for (const rel of PAYLOAD_FILES) {
       const srcFile = path.join(payloadDistDir, rel);
@@ -457,5 +503,6 @@ function packHakimiAsar(rawOpts = {}) {
 module.exports = {
   PAYLOAD_FILES,
   packHakimiAsar,
+  patchEditMenuShortcuts,
   verifyHeaderMetadataPreserved,
 };

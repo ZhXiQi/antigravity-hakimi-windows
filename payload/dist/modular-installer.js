@@ -19,6 +19,10 @@ const TAGS = {
   UPDATER_WRAPPER_END: '// --- Antigravity Hakimi Updater Wrapper End ---',
   NETWORK_INIT_START: '// --- Antigravity Hakimi Network Init Injection Start ---',
   NETWORK_INIT_END: '// --- Antigravity Hakimi Network Init Injection End ---',
+  DEEP_LINK_INIT_START: '// --- Antigravity Hakimi Deep Link Init Injection Start ---',
+  DEEP_LINK_INIT_END: '// --- Antigravity Hakimi Deep Link Init Injection End ---',
+  LOCAL_RESTORE_START: '// --- Antigravity Hakimi Local Window Restore Injection Start ---',
+  LOCAL_RESTORE_END: '// --- Antigravity Hakimi Local Window Restore Injection End ---',
   SLEEP_BLOCKER_START: '// --- Antigravity Hakimi SleepBlocker Injection Start ---',
   SLEEP_BLOCKER_END: '// --- Antigravity Hakimi SleepBlocker Injection End ---',
   WINDOW_TABS_START: '// --- Antigravity Hakimi Window Tabs Injection Start ---',
@@ -74,7 +78,7 @@ function generateWindowTabsAttachUtilsCode() {
 function generateMeterPreloadCode() {
   return `\n${TAGS.METER_PRELOAD_START}
 // Context Meter v2: narrow read-only token history & settings API
-electron_1.contextBridge.exposeInMainWorld("contextMeterAPI", { getTokenHistory: (force) => electron_1.ipcRenderer.invoke("context-meter:token-history", force === true), getSessionMetadata: (payload) => electron_1.ipcRenderer.invoke("context-meter:session-metadata", payload), syncOverlay: (opts) => electron_1.ipcRenderer.invoke("context-meter:sync-overlay", opts), recordCalls: (calls) => electron_1.ipcRenderer.invoke("context-meter:record-calls", calls), getSettings: (opts) => electron_1.ipcRenderer.invoke("context-meter:get-settings", opts), saveSettings: (payload) => electron_1.ipcRenderer.invoke("context-meter:save-settings", payload), saveQuotaCycleConfig: (payload) => electron_1.ipcRenderer.invoke("context-meter:quota-cycle-save-config", payload), resetQuotaCycle: (payload) => electron_1.ipcRenderer.invoke("context-meter:quota-cycle-reset", payload), calibrateQuotaCycle: (payload) => electron_1.ipcRenderer.invoke("context-meter:quota-cycle-calibrate", payload), openExternal: (url) => electron_1.ipcRenderer.invoke("context-meter:open-external", url), compactSession: (cascadeId) => electron_1.ipcRenderer.invoke("context-meter:compact-session", cascadeId), runCodeBlock: (payload) => electron_1.ipcRenderer.invoke("context-meter:code-run", payload), stopCodeBlockRun: (runId) => electron_1.ipcRenderer.invoke("context-meter:code-run-stop", runId), resolveCodeBlockCwd: (payload) => electron_1.ipcRenderer.invoke("context-meter:code-run-cwd", payload), onCodeBlockRunEvent: (cb) => { if (typeof cb !== "function") return () => {}; const handler = (_ev, data) => { try { cb(data); } catch {} }; electron_1.ipcRenderer.on("context-meter:code-run-event", handler); return () => electron_1.ipcRenderer.removeListener("context-meter:code-run-event", handler); }, getFileOpenWithApps: () => electron_1.ipcRenderer.invoke("context-meter:file-apps"), resolveLocalFile: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-resolve", payload), revealLocalFile: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-reveal", payload), openFileWithApp: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-open-with", payload), copyLocalFile: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-copy", payload), getCliUnlockStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:cli-unlock-status", opts), applyCliUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:cli-unlock-apply", opts), networkSettings: (input) => electron_1.ipcRenderer.invoke("context-meter:network-settings", input), sleepBlockerSettings: (input) => electron_1.ipcRenderer.invoke("context-meter:sleep-blocker-settings", input), windowTabsSettings: (input) => electron_1.ipcRenderer.invoke("context-meter:window-tabs-settings", input), restartHost: () => electron_1.ipcRenderer.invoke("context-meter:restart-host"), restartLanguageServers: () => electron_1.ipcRenderer.invoke("context-meter:restart-language-servers"), getModulesStatus: () => electron_1.ipcRenderer.invoke("context-meter:modules-status"), toggleModule: (name, enable, opts) => electron_1.ipcRenderer.invoke("context-meter:toggle-module", name, enable, opts), getAccountsStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:accounts-status", opts), saveCurrentAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-save-current", payload), switchAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-switch", payload), prepareAddAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-prepare-add", payload), renameAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-rename", payload), removeAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-remove", payload), getHakimiUpgradeStatus: () => electron_1.ipcRenderer.invoke("context-meter:hakimi-upgrade-status"), syncHakimiUpgrade: (opts) => electron_1.ipcRenderer.invoke("context-meter:hakimi-upgrade-sync", opts), installHakimiUpgrade: () => electron_1.ipcRenderer.invoke("context-meter:hakimi-upgrade-install"), onHakimiUpgradeChanged: (cb) => { if (typeof cb !== "function") return () => {}; const handler = (_ev, data) => { try { cb(data); } catch {} }; electron_1.ipcRenderer.on("context-meter:hakimi-upgrade-changed", handler); return () => electron_1.ipcRenderer.removeListener("context-meter:hakimi-upgrade-changed", handler); }, getHakimiIconStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-status", opts), pickHakimiIconFile: () => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-pick"), previewHakimiIcon: (payload) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-preview", payload), applyHakimiIcon: (payload) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-apply", payload), restoreHakimiIcon: (payload) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-restore", payload), getFilePathForDrop: (file) => { try { return electron_1.webUtils && typeof electron_1.webUtils.getPathForFile === "function" ? electron_1.webUtils.getPathForFile(file) : (file && typeof file.path === "string" ? file.path : ""); } catch { return ""; } } });
+electron_1.contextBridge.exposeInMainWorld("contextMeterAPI", { getTokenHistory: (force) => electron_1.ipcRenderer.invoke("context-meter:token-history", force === true), getSessionMetadata: (payload) => electron_1.ipcRenderer.invoke("context-meter:session-metadata", payload), syncOverlay: (opts) => electron_1.ipcRenderer.invoke("context-meter:sync-overlay", opts), recordCalls: (calls) => electron_1.ipcRenderer.invoke("context-meter:record-calls", calls), getSettings: (opts) => electron_1.ipcRenderer.invoke("context-meter:get-settings", opts), saveSettings: (payload) => electron_1.ipcRenderer.invoke("context-meter:save-settings", payload), saveQuotaCycleConfig: (payload) => electron_1.ipcRenderer.invoke("context-meter:quota-cycle-save-config", payload), resetQuotaCycle: (payload) => electron_1.ipcRenderer.invoke("context-meter:quota-cycle-reset", payload), calibrateQuotaCycle: (payload) => electron_1.ipcRenderer.invoke("context-meter:quota-cycle-calibrate", payload), openExternal: (url) => electron_1.ipcRenderer.invoke("context-meter:open-external", url), compactSession: (cascadeId) => electron_1.ipcRenderer.invoke("context-meter:compact-session", cascadeId), runCodeBlock: (payload) => electron_1.ipcRenderer.invoke("context-meter:code-run", payload), stopCodeBlockRun: (runId) => electron_1.ipcRenderer.invoke("context-meter:code-run-stop", runId), resolveCodeBlockCwd: (payload) => electron_1.ipcRenderer.invoke("context-meter:code-run-cwd", payload), onCodeBlockRunEvent: (cb) => { if (typeof cb !== "function") return () => {}; const handler = (_ev, data) => { try { cb(data); } catch {} }; electron_1.ipcRenderer.on("context-meter:code-run-event", handler); return () => electron_1.ipcRenderer.removeListener("context-meter:code-run-event", handler); }, getFileOpenWithApps: () => electron_1.ipcRenderer.invoke("context-meter:file-apps"), resolveLocalFile: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-resolve", payload), revealLocalFile: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-reveal", payload), openFileWithApp: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-open-with", payload), copyLocalFile: (payload) => electron_1.ipcRenderer.invoke("context-meter:file-copy", payload), getCliUnlockStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:cli-unlock-status", opts), applyCliUnlock: (opts) => electron_1.ipcRenderer.invoke("context-meter:cli-unlock-apply", opts), networkSettings: (input) => electron_1.ipcRenderer.invoke("context-meter:network-settings", input), sleepBlockerSettings: (input) => electron_1.ipcRenderer.invoke("context-meter:sleep-blocker-settings", input), windowTabsSettings: (input) => electron_1.ipcRenderer.invoke("context-meter:window-tabs-settings", input), restartHost: () => electron_1.ipcRenderer.invoke("context-meter:restart-host"), restartLanguageServers: () => electron_1.ipcRenderer.invoke("context-meter:restart-language-servers"), getModulesStatus: () => electron_1.ipcRenderer.invoke("context-meter:modules-status"), toggleModule: (name, enable, opts) => electron_1.ipcRenderer.invoke("context-meter:toggle-module", name, enable, opts), getAccountsStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:accounts-status", opts), saveCurrentAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-save-current", payload), switchAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-switch", payload), prepareAddAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-prepare-add", payload), renameAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-rename", payload), removeAccount: (payload) => electron_1.ipcRenderer.invoke("context-meter:accounts-remove", payload), getHakimiUpgradeStatus: () => electron_1.ipcRenderer.invoke("context-meter:hakimi-upgrade-status"), syncHakimiUpgrade: (opts) => electron_1.ipcRenderer.invoke("context-meter:hakimi-upgrade-sync", opts), installHakimiUpgrade: () => electron_1.ipcRenderer.invoke("context-meter:hakimi-upgrade-install"), onHakimiUpgradeChanged: (cb) => { if (typeof cb !== "function") return () => {}; const handler = (_ev, data) => { try { cb(data); } catch {} }; electron_1.ipcRenderer.on("context-meter:hakimi-upgrade-changed", handler); return () => electron_1.ipcRenderer.removeListener("context-meter:hakimi-upgrade-changed", handler); }, getHakimiIconStatus: (opts) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-status", opts), pickHakimiIconFile: () => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-pick"), previewHakimiIcon: (payload) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-preview", payload), applyHakimiIcon: (payload) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-apply", payload), restoreHakimiIcon: (payload) => electron_1.ipcRenderer.invoke("context-meter:hakimi-icon-restore", payload), getPendingConversationDeepLink: () => electron_1.ipcRenderer.invoke("context-meter:deep-link-pending"), ackConversationDeepLink: (seq) => electron_1.ipcRenderer.invoke("context-meter:deep-link-ack", seq), onConversationDeepLink: (cb) => { if (typeof cb !== "function") return () => {}; const handler = (_ev, data) => { try { cb(data); } catch {} }; electron_1.ipcRenderer.on("context-meter:open-conversation", handler); return () => electron_1.ipcRenderer.removeListener("context-meter:open-conversation", handler); }, getFilePathForDrop: (file) => { try { return electron_1.webUtils && typeof electron_1.webUtils.getPathForFile === "function" ? electron_1.webUtils.getPathForFile(file) : (file && typeof file.path === "string" ? file.path : ""); } catch { return ""; } } });
 ${TAGS.METER_PRELOAD_END}\n`;
 }
 
@@ -326,12 +330,7 @@ function cleanMainNetworkSource(source) {
   return code;
 }
 
-function injectMainNetworkSource(source, networkModule = './hakimi-network') {
-  const code = cleanMainNetworkSource(source);
-  const hookBlock =
-    `${TAGS.NETWORK_INIT_START}\n` +
-    `try { require(${JSON.stringify(networkModule)}).initializeNetwork(); } catch (e) { try { console.warn("[HakimiNetwork] init failed:", e && e.message || e); } catch {} }\n` +
-    `${TAGS.NETWORK_INIT_END}\n`;
+function prependMainStartupBlock(code, hookBlock) {
   const strictPrefixRe = /^((?:#![^\r\n]*\r?\n)?(?:\s*["']use strict["'];?\r?\n))/;
   const match = code.match(strictPrefixRe);
   if (match) {
@@ -343,6 +342,91 @@ function injectMainNetworkSource(source, networkModule = './hakimi-network') {
     return shebangMatch[1] + hookBlock + code.slice(shebangMatch[1].length);
   }
   return hookBlock + code;
+}
+
+function injectMainNetworkSource(source, networkModule = './hakimi-network') {
+  const code = cleanMainNetworkSource(source);
+  const hookBlock =
+    `${TAGS.NETWORK_INIT_START}\n` +
+    `try { require(${JSON.stringify(networkModule)}).initializeNetwork(); } catch (e) { try { console.warn("[HakimiNetwork] init failed:", e && e.message || e); } catch {} }\n` +
+    `${TAGS.NETWORK_INIT_END}\n`;
+  return prependMainStartupBlock(code, hookBlock);
+}
+
+function cleanMainDeepLinkSource(source) {
+  if (!source || typeof source !== 'string') return '';
+  const blockRe = new RegExp(
+    `${TAGS.DEEP_LINK_INIT_START}[\\s\\S]*?${TAGS.DEEP_LINK_INIT_END}\\r?\\n?`,
+    'g'
+  );
+  return source.replace(blockRe, '');
+}
+
+function injectMainDeepLinkSource(source, deepLinkModule = './hakimi-deep-link') {
+  const code = cleanMainDeepLinkSource(source);
+  const hookBlock =
+    `${TAGS.DEEP_LINK_INIT_START}\n` +
+    `try { require(${JSON.stringify(deepLinkModule)}).initializeDeepLink(); } catch (e) { try { console.warn("[HakimiDeepLink] init failed:", e && e.message || e); } catch {} }\n` +
+    `${TAGS.DEEP_LINK_INIT_END}\n`;
+  return prependMainStartupBlock(code, hookBlock);
+}
+
+const LOCAL_RESTORE_MAIN_ANCHORS = {
+  updateQuit: "electron_1.autoUpdater.on('before-quit-for-update', () => sshWindows?.freezeForUpdate());",
+  startupCreate: '        (0, utils_1.createWindow)(url, storageManager);',
+  confirmedQuit: '        sshWindows?.freeze();',
+};
+
+function cleanMainLocalRestoreSource(source) {
+  if (!source || typeof source !== 'string') return '';
+  const blockRe = new RegExp(
+    `(\\r?\\n)?[ \\t]*${TAGS.LOCAL_RESTORE_START}[\\s\\S]*?${TAGS.LOCAL_RESTORE_END}`,
+    'g'
+  );
+  return source.replace(blockRe, (match, leadingNl) =>
+    match.includes('openStartupLocalWindows')
+      ? `${leadingNl || ''}${LOCAL_RESTORE_MAIN_ANCHORS.startupCreate}`
+      : ''
+  );
+}
+
+function injectMainLocalRestoreSource(source, restoreModule = './hakimi-local-window-restore') {
+  let code = cleanMainLocalRestoreSource(source);
+  const modLit = JSON.stringify(restoreModule);
+
+  const updateParts = code.split(LOCAL_RESTORE_MAIN_ANCHORS.updateQuit);
+  if (updateParts.length === 2) {
+    code =
+      updateParts[0] +
+      LOCAL_RESTORE_MAIN_ANCHORS.updateQuit +
+      `\n        ${TAGS.LOCAL_RESTORE_START}\n` +
+      `        electron_1.autoUpdater.on('before-quit-for-update', () => { try { require(${modLit}).freezeForUpdate(); } catch {} });\n` +
+      `        ${TAGS.LOCAL_RESTORE_END}` +
+      updateParts[1];
+  }
+
+  const startupParts = code.split(LOCAL_RESTORE_MAIN_ANCHORS.startupCreate);
+  if (startupParts.length === 2) {
+    code =
+      startupParts[0] +
+      `        ${TAGS.LOCAL_RESTORE_START}\n` +
+      `        try { require(${modLit}).openStartupLocalWindows(url, storageManager, utils_1.createWindow, { hasPendingDeepLink: typeof pendingDeepLink !== 'undefined' && pendingDeepLink !== null }); } catch { (0, utils_1.createWindow)(url, storageManager); }\n` +
+      `        ${TAGS.LOCAL_RESTORE_END}` +
+      startupParts[1];
+  }
+
+  const quitParts = code.split(LOCAL_RESTORE_MAIN_ANCHORS.confirmedQuit);
+  if (quitParts.length === 2) {
+    code =
+      quitParts[0] +
+      LOCAL_RESTORE_MAIN_ANCHORS.confirmedQuit +
+      `\n        ${TAGS.LOCAL_RESTORE_START}\n` +
+      `        try { require(${modLit}).freeze(); } catch {}\n` +
+      `        ${TAGS.LOCAL_RESTORE_END}` +
+      quitParts[1];
+  }
+
+  return code;
 }
 
 const WCV_BROWSER_REGISTRY_PATCHES = [
@@ -389,6 +473,10 @@ module.exports = {
   isUpdaterWrappedSource,
   cleanMainNetworkSource,
   injectMainNetworkSource,
+  cleanMainDeepLinkSource,
+  injectMainDeepLinkSource,
+  cleanMainLocalRestoreSource,
+  injectMainLocalRestoreSource,
   cleanUtilsSource,
   cleanPreloadSource,
   cleanSshBootstrapSource,

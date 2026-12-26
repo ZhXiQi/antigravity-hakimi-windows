@@ -1,9 +1,9 @@
 {
   "upstreamRepo": "https://github.com/cli117/antigravity-hakimi.git",
   "upstreamBranch": "main",
-  "baseCommit": "714b5363135ba703c034b1c99fe1b3ebfbbee84d",
-  "baseCommitShort": "714b536",
-  "baseCommitDate": "2026-12-18 11:59:25 +0800",
-  "baseCommitSubject": "fix(renderer): 修复侧边栏全屏时 Tab 被底层标题栏拖拽区穿透无法点击的问题",
-  "syncedAt": "2026-12-19T10:14:19.199Z"
+  "baseCommit": "b0cbc8326104b53d90dd6a0db38b3d66f9ef01aa",
+  "baseCommitShort": "b0cbc83",
+  "baseCommitDate": "2026-12-25 23:42:01 +0800",
+  "baseCommitSubject": "docs: 同步更新 AGENTS.md 与 README.md（深链、本地标签恢复、Orca 统计与 SSH 原生编辑）",
+  "syncedAt": "2026-12-26T12:26:40.492Z"
 }

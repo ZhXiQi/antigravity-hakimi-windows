@@ -24,7 +24,7 @@ const DEFAULT_CONFIG = {
   schemaVersion: SCHEMA_VERSION,
   networkProxy: { enabled: false, url: '' },
   sleepBlocker: { keepDisplayAwake: false },
-  windowTabs: { mode: 'off', alwaysShowTabBar: true },
+  windowTabs: { mode: 'off', alwaysShowTabBar: true, restoreLocalTabs: true },
   modules: {
     meter: {
       enabled: true,
@@ -77,6 +77,7 @@ function normalizeStoredWindowTabs(raw) {
   return {
     mode: mode === 'off' || mode === 'ssh-only' || mode === 'all' ? mode : DEFAULT_CONFIG.windowTabs.mode,
     alwaysShowTabBar: raw.alwaysShowTabBar !== false,
+    restoreLocalTabs: raw.restoreLocalTabs !== false,
   };
 }
 

@@ -21,6 +21,9 @@ const UPSTREAM_SYNC_PATH = path.join(WIN_ROOT, 'upstream-sync.json');
 
 const SHARED_FILES = [
   'binary-utils.js',
+  'hakimi-deep-link.js',
+  'hakimi-local-window-restore.js',
+  'hakimi-native-edit.js',
   'hakimi-network.js',
   'hakimi-power-save.js',
   'hakimi-ssd-mitigation.js',
